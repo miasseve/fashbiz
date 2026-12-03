@@ -520,7 +520,7 @@ const AdminProductsPage = () => {
                   </p>
                   <div className="flex items-center justify-between mt-3">
                     <span className="text-lg font-bold text-gray-800">
-                      {product.price} DKK
+                      {product.priceApprox ? "ca. " : ""}{product.price} DKK
                     </span>
                     <span className="text-[13px] text-gray-400">
                       {product.brand}
@@ -646,7 +646,7 @@ const AdminProductsPage = () => {
                       {product.category}
                     </td>
                     <td className="px-3 sm:px-4 py-3 sm:py-3.5 text-gray-700 font-semibold">
-                      {product.price} DKK
+                      {product.priceApprox ? "ca. " : ""}{product.price} DKK
                     </td>
                     <td className="px-3 sm:px-4 py-3 sm:py-3.5 text-gray-700 hidden xl:table-cell">
                       {product.userId

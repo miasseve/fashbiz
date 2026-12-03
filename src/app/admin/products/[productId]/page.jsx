@@ -20,6 +20,7 @@ const emptyForm = {
   category: "",
   subcategory: "",
   price: "",
+  priceApprox: false,
   size: "",
   fabric: "",
   colorName: "",
@@ -76,6 +77,7 @@ const AdminProductDetailPage = () => {
       category: CATEGORIES.includes(p.category) ? p.category : "",
       subcategory: p.subcategory || "",
       price: p.price ?? "",
+      priceApprox: !!p.priceApprox,
       size: p.size?.join(", ") || "",
       fabric: p.fabric || "",
       colorName: p.color?.name || "",
@@ -372,15 +374,26 @@ const AdminProductDetailPage = () => {
                   </select>
                 </label>
 
-                <label className="block">
-                  <span className="text-sm uppercase text-gray-500 font-semibold tracking-wide">Price (DKK)</span>
-                  <input
-                    type="number"
-                    value={form.price}
-                    onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
-                    className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2.5 text-base"
-                  />
-                </label>
+                <div>
+                  <label className="block">
+                    <span className="text-sm uppercase text-gray-500 font-semibold tracking-wide">Price (DKK)</span>
+                    <input
+                      type="number"
+                      value={form.price}
+                      onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+                      className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2.5 text-base"
+                    />
+                  </label>
+                  <label className="mt-2 flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={!!form.priceApprox}
+                      onChange={(e) => setForm((f) => ({ ...f, priceApprox: e.target.checked }))}
+                      className="h-4 w-4"
+                    />
+                    Approximate price (shown as &quot;ca.&quot;)
+                  </label>
+                </div>
                 <label className="block">
                   <span className="text-sm uppercase text-gray-500 font-semibold tracking-wide">Size (comma separated)</span>
                   <input
@@ -482,7 +495,7 @@ const AdminProductDetailPage = () => {
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Price" value={product.price > 1 ? `${product.price} DKK` : null} />
+                <Field label="Price" value={product.price > 1 ? `${product.priceApprox ? "ca. " : ""}${product.price} DKK` : null} />
                 <Field label="Points Value" value={product.pointsValue} />
                 <Field label="Brand" value={product.brand} />
                 <Field label="Category" value={product.category} />

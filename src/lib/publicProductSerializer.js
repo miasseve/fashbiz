@@ -23,6 +23,7 @@ export function serializePublicProduct(product, activeReservation) {
     brand: product.brand,
     category: product.category,
     priceSuggestion: product.price,
+    priceApprox: !!product.priceApprox,
     image: images[0] || "",
     images,
     material: product.fabric || undefined,

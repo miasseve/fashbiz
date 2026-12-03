@@ -15,6 +15,9 @@ const productSchema = new mongoose.Schema({
     },
   },
   price: { type: Number, required: true },
+  // The store's price isn't fixed for this item — shown as "ca. 495 DKK" in
+  // Ree and in Discover. Set from the dashboard (store or admin).
+  priceApprox: { type: Boolean, default: false },
   pointsValue: { type: Number, required: false },
   brandPrice: { type: Number, required: false },
   images: [

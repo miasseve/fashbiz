@@ -98,6 +98,10 @@ export async function PATCH(request, { params }) {
       update.price = price;
     }
 
+    if (body.priceApprox !== undefined) {
+      update.priceApprox = body.priceApprox === true || body.priceApprox === "true";
+    }
+
     if (body.size !== undefined) {
       update.size = Array.isArray(body.size)
         ? body.size

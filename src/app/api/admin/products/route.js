@@ -16,7 +16,7 @@ export async function GET() {
 
     const products = await Product.find()
       .populate("userId", "firstname lastname storename email")
-      .select("title brand category price sold archived createdAt images size")
+      .select("title brand category price priceApprox sold archived createdAt images size")
       .sort({ createdAt: -1 })
       .lean();
 

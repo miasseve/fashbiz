@@ -142,7 +142,7 @@ const Page = async ({ params }) => {
                       {parsedProduct.pointsValue} Points
                     </div>
                   ) : (
-                    <EditablePrice productId={parsedProduct._id} price={parsedProduct.price} currencyLabel="€" />
+                    <EditablePrice productId={parsedProduct._id} price={parsedProduct.price} priceApprox={parsedProduct.priceApprox} currencyLabel="€" />
                   )}
                 </div>
 
