@@ -106,13 +106,6 @@ See `.env.example` for the full list. Secrets include MongoDB URI, Stripe keys, 
 - Feature branches: `feat/<description>`.
 - Commit style: `type(scope): message` (e.g. `fix(pricing): ...`, `feat(auth): ...`).
 
-## Rules
-
-Active rule files live in `.claude/rules/` — currently `plan-mode.md`,
-`known-failures.md` and `task-workflow.md`. Template skeletons for additional topics are
-in `.claude/templates/rules/`; to activate one, copy it into `.claude/rules/`, fill it
-in, and submit it as a normal PR.
-
 ## Things to watch for
 
 - Two Tailwind configs exist (`tailwind.config.js` CJS and `tailwind.config.mjs` ESM). The CJS one is active (used by PostCSS).

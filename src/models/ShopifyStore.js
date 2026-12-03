@@ -96,8 +96,7 @@ const ShopifyStoreSchema = new mongoose.Schema(
     // Collections on this store that the AI must never be offered — a shop's
     // brand categories and its catch-all buckets ("all products", "our
     // favourites", "archive"). The store owner can still choose one by hand in
-    // the upload form; only the model's list is filtered. See
-    // .claude/specs/546-cphs-real-categories.md FR-06.
+    // the upload form; only the model's list is filtered.
     //
     // Set BY HAND, per store, with scripts/set-store-ai-excluded-collections.js
     // — deliberately no UI, like the status/connectedVia group above. It stays
