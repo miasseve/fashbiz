@@ -96,7 +96,9 @@ const FirstStep = ({ handleSaveUrl, handleBackStep }) => {
 
     const response = await axios.post("/api/upload", formData, {
       headers: { "Content-Type": "multipart/form-data" },
-      timeout: 30000,
+      // Photos picked together upload side by side and share the connection,
+      // so each one is allowed longer than when they went one at a time.
+      timeout: 60000,
     });
 
     return {
@@ -197,13 +199,30 @@ const FirstStep = ({ handleSaveUrl, handleBackStep }) => {
       topRef.current.scrollIntoView({ behavior: "smooth" });
     }
 
-    // One at a time, so photos land in the order they were picked. Each
-    // lands in the grid uncropped — cropping is an option on the tile.
+    // All photos upload at the same time, but are added to the grid in the
+    // order they were picked: each waits for the ones before it to land
+    // first. A failed photo is skipped (with its own error) and doesn't hold
+    // up the rest. Each lands uncropped — cropping is an option on the tile.
     // Timed as one batch (what the store actually waits for).
     const batchStart = performance.now();
-    for (const file of filesToUse) {
-      // eslint-disable-next-line no-await-in-loop
-      await addFile(file);
+    setUploadingCount((c) => c + filesToUse.length);
+    const uploads = filesToUse.map((file) => {
+      const upload = uploadOne(file);
+      // Handled in order below; this only stops a later photo that fails
+      // early from being reported as an unhandled error in the meantime.
+      upload.catch(() => {});
+      return upload;
+    });
+    for (const upload of uploads) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const uploaded = await upload;
+        setImages((prev) => [...prev, uploaded]);
+      } catch (error) {
+        toast.error(uploadErrorMessage(error));
+      } finally {
+        setUploadingCount((c) => c - 1);
+      }
     }
     addUploadBatch(performance.now() - batchStart, filesToUse.length);
   };

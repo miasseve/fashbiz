@@ -168,7 +168,7 @@ export async function POST(request) {
       },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
-    invalidateStoreCollections(shopDomain);
+    await invalidateStoreCollections(shopDomain);
     invalidateStoreCategoryFacts(shopDomain);
 
     console.log(

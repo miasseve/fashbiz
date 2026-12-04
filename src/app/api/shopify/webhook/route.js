@@ -277,7 +277,7 @@ export async function POST(req) {
             },
           }
         );
-        invalidateStoreCollections(domain);
+        await invalidateStoreCollections(domain);
         invalidateStoreCategoryFacts(domain);
         console.log(`[Shopify Webhook] App uninstalled for ${domain} — connection marked failed`);
       }

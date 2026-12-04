@@ -283,12 +283,47 @@ function resolveStoreCollection(ref, refMap, brand) {
 }
 
 /**
+ * The owner's own Shopify collections. Must NEVER break or block the upload:
+ * a Shopify error, a timeout or a failed token decrypt all degrade to "no
+ * collections", and analysis continues exactly as it does for a store with
+ * none. getStoreCollectionsForUser already swallows its own failures and
+ * returns [], and this try/catch is the belt to that braces.
+ */
+async function loadOwnerCollections(ownerUserId) {
+  if (!ownerUserId) return [];
+
+  let storeCollections = [];
+  try {
+    storeCollections = await getStoreCollectionsForUser(ownerUserId);
+  } catch (err) {
+    console.error(
+      `[analyze-product] Collection fetch threw for owner ${ownerUserId} — continuing with no store collection:`,
+      err.message
+    );
+    storeCollections = [];
+  }
+
+  // Never fail silently: a connected store that yields nothing is either a
+  // real problem (decrypt, scopes, Shopify down) or an empty shop, and both
+  // are worth seeing. The upload still succeeds either way.
+  if (storeCollections.length === 0) {
+    console.warn(
+      `[analyze-product] Owner ${ownerUserId} produced NO store collections — ` +
+        `storeCollection will be null. Either no OAuth-connected Shopify, a token ` +
+        `decrypt failure, or a Shopify fetch error. See the [shopify-collections] ` +
+        `and [shopifyStoreResolver] logs above for the store domain and reason.`
+    );
+  }
+  return storeCollections;
+}
+
+/**
  * Core vision-analysis pipeline shared by the dashboard's own
  * /api/ai/analyze-product route and the public Discover-facing endpoint —
  * same model, same prompt, same normalization, so results never drift
  * between the two callers.
  *
- *  1. Parallel: DB connect + fetch fabrics
+ *  1. DB connect, then fabrics + the store's collections side by side
  *  2. Vision extraction, then similar-product pre-fetch (if storeId given)
  *  3. Single-pass refinement only when needed (low confidence + examples available)
  *  4. Backend normalization and validation
@@ -340,41 +375,24 @@ export async function analyzeProductImages(imageUrls, storeId, options = {}) {
 
   await dbConnect();
   lap("dbMs");
-  const fabrics = await FabricOption.find({ active: true }).sort({ name: 1 });
-  const fabricNames = fabrics.map((f) => f.name);
-  lap("fabricsMs");
 
-  // The owner's own Shopify collections. Must NEVER break or block the upload:
-  // a Shopify error, a timeout or a failed token decrypt all degrade to "no
-  // collections", and analysis continues exactly as it does for a store with
-  // none. getStoreCollectionsForUser already swallows its own failures and
-  // returns [], and this try/catch is the belt to that braces.
-  let storeCollections = [];
-  if (ownerUserId) {
+  // The fabric list and the store's collections don't depend on each other,
+  // so they load side by side. Each is still timed on its own clock.
+  const timed = async (key, fn) => {
+    const start = Date.now();
     try {
-      storeCollections = await getStoreCollectionsForUser(ownerUserId);
-    } catch (err) {
-      console.error(
-        `[analyze-product] Collection fetch threw for owner ${ownerUserId} — continuing with no store collection:`,
-        err.message
-      );
-      storeCollections = [];
+      return await fn();
+    } finally {
+      timings[key] = Date.now() - start;
     }
-
-    // Never fail silently: a connected store that yields nothing is either a
-    // real problem (decrypt, scopes, Shopify down) or an empty shop, and both
-    // are worth seeing. The upload still succeeds either way.
-    if (storeCollections.length === 0) {
-      console.warn(
-        `[analyze-product] Owner ${ownerUserId} produced NO store collections — ` +
-          `storeCollection will be null. Either no OAuth-connected Shopify, a token ` +
-          `decrypt failure, or a Shopify fetch error. See the [shopify-collections] ` +
-          `and [shopifyStoreResolver] logs above for the store domain and reason.`
-      );
-    }
-  }
-
-  lap("collectionsMs");
+  };
+  const [fabrics, storeCollections] = await Promise.all([
+    timed("fabricsMs", () =>
+      FabricOption.find({ active: true }).select("name").sort({ name: 1 }).lean()
+    ),
+    timed("collectionsMs", () => loadOwnerCollections(ownerUserId)),
+  ]);
+  const fabricNames = fabrics.map((f) => f.name);
 
   const collectionRefMap = buildCollectionRefMap(storeCollections);
   const responseSchema = buildProductResponseSchema(collectionRefMap);
