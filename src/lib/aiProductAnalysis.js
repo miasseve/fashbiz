@@ -343,6 +343,16 @@ async function loadOwnerCollections(ownerUserId) {
  */
 export async function analyzeProductImages(imageUrls, storeId, options = {}) {
   const { ownerUserId } = options;
+  // Optional progress callback ("reading" -> "similar" -> "refining" ->
+  // "finishing") for the dashboard's loading screen. Never allowed to break
+  // the analysis.
+  const phase = (name) => {
+    try {
+      options.onPhase?.(name);
+    } catch {
+      // a progress message is never worth failing an upload over
+    }
+  };
   let validatedUrls = [];
   for (const url of imageUrls) {
     if (typeof url !== "string") continue;
@@ -355,7 +365,7 @@ export async function analyzeProductImages(imageUrls, storeId, options = {}) {
   }
 
   if (validatedUrls.length === 0) {
-    throw new Object.assign(new Error("No valid image URL provided"), { status: 400 });
+    throw Object.assign(new Error("No valid image URL provided"), { status: 400 });
   }
 
   // Cap at 4 images to control API cost
@@ -424,6 +434,7 @@ export async function analyzeProductImages(imageUrls, storeId, options = {}) {
         - If images show conflicting info, prefer what is most clearly visible`
       : "";
 
+  phase("reading");
   stepStart = Date.now();
   const visionResponse = await openai.chat.completions.create({
     model: "gpt-4o-mini",
@@ -492,6 +503,7 @@ ${buildCollectionPromptBlock(collectionRefMap)}`,
   let similarExamples = [];
   stepStart = Date.now();
   if (storeId) {
+    phase("similar");
     try {
       const queryText = buildEmbeddingText({
         title: visionResult.title,
@@ -524,6 +536,7 @@ ${buildCollectionPromptBlock(collectionRefMap)}`,
     visionResult;
 
   if (needsRefinement) {
+    phase("refining");
     const examplesText = similarExamples
       .map((ex, i) => {
         const p = ex.product;
@@ -588,6 +601,7 @@ Condition grades: A/B/C`,
   timings.refineMs = needsRefinement ? Date.now() - stepStart : 0;
   timings.analysisMs = Date.now() - analysisStart;
 
+  phase("finishing");
   const normalized = normalizeProductResponse(finalAiResult);
 
   // Resolve the ref to a real collection. Done here, not in normalize.js —

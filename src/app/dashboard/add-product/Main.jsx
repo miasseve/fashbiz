@@ -253,6 +253,7 @@ const Main = ({
             <FirstStep
               handleSaveUrl={handleSaveUrl}
               handleBackStep={handleBackStep}
+              prefetchStoreId={user?.id}
             />
           )}
           {currentStep === 3 && (

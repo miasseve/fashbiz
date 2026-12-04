@@ -38,7 +38,11 @@ function summaryText(data) {
     `AI add-product speed — ${data.from.slice(0, 10)} to ${new Date(new Date(data.to).getTime() - 1).toISOString().slice(0, 10)} (${data.source})`,
   ];
   for (const r of data.regions) {
-    lines.push("", `Server region: ${regionName(r.region)} — ${r.runs} uploads${r.failed ? `, ${r.failed} failed` : ""}`);
+    lines.push(
+      "",
+      `Server region: ${regionName(r.region)} — ${r.runs} uploads${r.failed ? `, ${r.failed} failed` : ""}` +
+        (r.earlyRuns ? `, AI started early in ${r.earlyRuns}` : "")
+    );
     for (const s of STEPS) {
       const v = r.steps[s.key];
       if (!v || !v.count) continue;
@@ -141,6 +145,9 @@ const AiSpeedPage = () => {
               {r.failed > 0 && <span className="text-sm text-red-600">{r.failed} failed</span>}
               <span className="text-sm text-gray-600">~{r.avgImages} photos each</span>
               <span className="text-sm text-gray-600">polish round ran in {r.refinedRuns}</span>
+              {r.earlyRuns > 0 && (
+                <span className="text-sm text-gray-600">AI started early in {r.earlyRuns}</span>
+              )}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

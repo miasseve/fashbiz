@@ -41,6 +41,8 @@ const AiTimingSchema = new mongoose.Schema(
       aiWaitMs: Number, // from "Next" until the AI answer arrived
       priceMs: Number, // price suggestion request
       fallback: Boolean, // the old backup AI endpoint had to be used
+      early: Boolean, // the AI was already started on the photo screen, before "Next"
+      headStartMs: Number, // how long it had been running when "Next" was pressed
     },
   },
   { timestamps: true }

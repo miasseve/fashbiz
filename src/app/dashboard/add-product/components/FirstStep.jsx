@@ -10,10 +10,14 @@ import axios from "axios";
 import { setUploadedImagesOfProduct } from "@/features/productSlice";
 import { resizeImageFile } from "./resizeImage";
 import { addUploadBatch, addResize } from "./uploadTiming";
+import { startAnalysis } from "./aiAnalysis";
 import CropModal from "./CropModal";
 
 // Up to 4 photos per product — matches what the AI analysis uses (it caps at 4).
 const MAX_IMAGES = 4;
+
+// Pause after the photos settle before the AI is started early (see below).
+const EARLY_AI_DELAY_MS = 1500;
 
 // A returning user may still have the old { frontView, sideView, ... } object
 // persisted in localStorage (key "fash"). Turn either shape into an ordered
@@ -24,7 +28,7 @@ const toImageArray = (stored) =>
     ? stored.filter(Boolean)
     : Object.values(stored || {}).filter(Boolean);
 
-const FirstStep = ({ handleSaveUrl, handleBackStep }) => {
+const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
   const dispatch = useDispatch();
   const topRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -418,6 +422,18 @@ const FirstStep = ({ handleSaveUrl, handleBackStep }) => {
     deletingIndex !== null ||
     cropBusy ||
     editCropIndex !== null;
+
+  // Start the AI on these photos while the store is still looking at them,
+  // so the form is (nearly) ready when they press Next. Waits until nothing
+  // is uploading, deleting or being cropped, plus a short pause, so a store
+  // still arranging photos doesn't trigger a run per change. Only on the
+  // store dashboard (the guest "try" flow passes no store id).
+  useEffect(() => {
+    if (!prefetchStoreId || busy || images.length === 0) return undefined;
+    const urls = images.map((image) => image.url);
+    const timer = setTimeout(() => startAnalysis(urls, prefetchStoreId), EARLY_AI_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [images, busy, prefetchStoreId]);
 
   return (
     <div

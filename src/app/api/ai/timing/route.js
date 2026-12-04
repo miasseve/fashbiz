@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import { saveAiTiming, dotted, cleanMs } from "@/lib/aiTiming";
 
 /**
- * POST /api/ai/timing   body: { id, client: { uploadMs, resizeMs, uploadCount, aiWaitMs, priceMs, fallback } }
+ * POST /api/ai/timing   body: { id, client: { uploadMs, resizeMs, uploadCount, aiWaitMs, priceMs, fallback, early, headStartMs } }
  *
  * The store's browser reports what it measured on its side of an add-product
  * (photo upload, waiting for the AI) for the admin "AI Speed" page. `id` is
@@ -31,6 +31,8 @@ export async function POST(req) {
       aiWaitMs: cleanMs(client?.aiWaitMs),
       priceMs: cleanMs(client?.priceMs),
       fallback: typeof client?.fallback === "boolean" ? client.fallback : undefined,
+      early: typeof client?.early === "boolean" ? client.early : undefined,
+      headStartMs: cleanMs(client?.headStartMs),
     });
 
     if (Object.keys(fields).length > 0) {

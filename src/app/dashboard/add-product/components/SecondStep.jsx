@@ -30,6 +30,16 @@ import PointsModal from "./PointsModal";
 import GenerateBarcode from "../../product/[productId]/GenerateBarcode";
 import ProductFormFields from "./ProductFormFields";
 import { getUploadTiming, resetUploadTiming } from "./uploadTiming";
+import { startAnalysis, onPhase, cancelAnalysis } from "./aiAnalysis";
+
+// What the loading screen says during each step of the AI run.
+const AI_PHASE_TEXT = {
+  starting: "Sending your photos to the AI…",
+  reading: "Reading your photos — brand, size, fabric and condition…",
+  similar: "Comparing with similar items…",
+  refining: "Polishing the details…",
+  finishing: "Almost done…",
+};
 
 // Sends what the browser measured for this product to the admin "AI Speed"
 // page. Fire-and-forget: a failed report never affects the form.
@@ -60,6 +70,7 @@ const SecondStep = ({
 
   const consignorData = useSelector((state) => state.product.consignor);
   const [loading, setLoading] = useState(true);
+  const [aiPhase, setAiPhase] = useState("starting");
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [productDetails, setProductDetails] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
@@ -211,6 +222,11 @@ const SecondStep = ({
 
   // ── Enhanced AI analysis using new pipeline ──
   useEffect(() => {
+    // Set on unmount (Back pressed mid-wait): the answer is then left for
+    // FirstStep's run to reuse instead of being written into a dead form.
+    let cancelled = false;
+    let stopFollowing = () => {};
+
     const fetchProductDetails = async () => {
       setLoading(true);
       const imagesFiltered = Object.values(reduxImages)
@@ -223,14 +239,22 @@ const SecondStep = ({
       if (imagesFiltered.length > 0) {
         // From here until the AI answer arrives is what the store waits for.
         const aiStart = performance.now();
+        // Usually already running since the photo step (see aiAnalysis.js);
+        // started here when it isn't. Only ever the run for THESE photos.
+        const run = startAnalysis(
+          imagesFiltered.map((img) => img.url),
+          user.id
+        );
+        const early = run.startedAt < aiStart - 50;
+        const headStartMs = early ? aiStart - run.startedAt : 0;
+        stopFollowing = onPhase(run, (phase) => {
+          if (!cancelled) setAiPhase(phase);
+        });
         try {
-          const response = await axios.post("/api/ai/analyze-product", {
-            imageUrls: imagesFiltered.map((img) => img.url),
-            storeId: user.id,
-          });
+          const data = await run.promise;
+          if (cancelled) return;
 
-          if (response.status === 200) {
-            const data = response.data;
+          if (data) {
             const aiWaitMs = performance.now() - aiStart;
             const timingId = data._meta?.timingId;
 
@@ -309,13 +333,16 @@ const SecondStep = ({
                     aiWaitMs,
                     priceMs: performance.now() - priceStart,
                     fallback: false,
+                    early,
+                    headStartMs,
                   });
                 });
             } else {
-              reportClientTiming(timingId, { aiWaitMs, fallback: false });
+              reportClientTiming(timingId, { aiWaitMs, fallback: false, early, headStartMs });
             }
           }
         } catch (error) {
+          if (cancelled) return;
           console.error("Enhanced AI analysis failed, falling back:", error);
           const failedTimingId = error.response?.data?._meta?.timingId;
           // Fallback to old endpoint
@@ -347,9 +374,12 @@ const SecondStep = ({
           reportClientTiming(failedTimingId, {
             aiWaitMs: performance.now() - aiStart,
             fallback: true,
+            early,
+            headStartMs,
           });
         } finally {
-          setLoading(false);
+          stopFollowing();
+          if (!cancelled) setLoading(false);
         }
       } else {
         setLoading(false);
@@ -357,6 +387,10 @@ const SecondStep = ({
     };
 
     fetchProductDetails();
+    return () => {
+      cancelled = true;
+      stopFollowing();
+    };
   }, []);
 
   const brandValue = watch("brand");
@@ -482,6 +516,7 @@ const SecondStep = ({
         }
 
         setShowConfirmation(true);
+        cancelAnalysis(); // this product's AI run is used up
         dispatch(clearProductState());
         setFormData(null);
         setCollectSelection(null);
@@ -520,8 +555,10 @@ const SecondStep = ({
       {loading ? (
         <div className="flex flex-col justify-center items-center h-screen">
           <Spinner size="lg" color="success" label="AI is analyzing your product..." />
-          <p className="text-[12px] text-gray-500 mt-3">
-            Extracting details, searching similar products, and normalizing...
+          {/* Old fixed text, kept for reference:
+              "Extracting details, searching similar products, and normalizing..." */}
+          <p className="text-[12px] text-gray-500 mt-3" aria-live="polite">
+            {AI_PHASE_TEXT[aiPhase] || AI_PHASE_TEXT.starting}
           </p>
         </div>
       ) : (
