@@ -1,9 +1,11 @@
 import React from "react";
 import Main from "./Main";
 import { auth } from "@/auth";
-import { getUserProductCount } from "@/actions/productActions";
-import { checkStripeIsConnected } from "@/actions/authActions";
-import { getUser } from "@/actions/authActions";
+// Replaced on this page by getAddProductPageData (same checks, fewer trips):
+// import { getUserProductCount } from "@/actions/productActions";
+// import { checkStripeIsConnected } from "@/actions/authActions";
+// import { getUser } from "@/actions/authActions";
+import { getAddProductPageData } from "@/lib/addProductPageData";
 import Link from "next/link";
 import dbConnect from "@/lib/db";
 import AddOnPurchase from "@/models/AddOnPurchase";
@@ -116,8 +118,21 @@ const page = async ({ searchParams }) => {
   const session = await auth();
   const params = await searchParams;
 
-  const response = await getUserProductCount();
-  const stripeResponse = await checkStripeIsConnected();
+  // Speed: these used to be three separate calls run one after another
+  // (5–7 database trips to Mumbai, ~1–2s of spinner on every click). The same
+  // checks now run in 2 trips — see src/lib/addProductPageData.js.
+  // Old calls, kept for reference:
+  //   const response = await getUserProductCount();
+  //   const stripeResponse = await checkStripeIsConnected();
+  //   const res = await getUser();   (further down)
+  let pageData;
+  try {
+    pageData = await getAddProductPageData(session?.user?.id);
+  } catch (error) {
+    console.error("[add-product] Could not load the page data:", error);
+    throw new Error("Failed to fetch count"); // same error the page showed before
+  }
+  const { productCount: response, stripeResponse } = pageData;
 
   if (response.status != 200) {
     throw new Error(response.error);
@@ -129,8 +144,8 @@ const page = async ({ searchParams }) => {
   // "CTA clicked" is recorded client-side, see Main.jsx.
   let showProductLimitUpsell = false;
   if (session?.user?.id && !response.isDemo && response.count >= PRODUCT_LIMIT_UPSELL_THRESHOLD) {
-    await dbConnect();
-    const dbUser = await User.findById(session.user.id).select("productLimitUpsell");
+    // Already loaded with the page data — no extra database trip.
+    const dbUser = pageData.user;
     if (!dbUser?.productLimitUpsell?.shownAt) {
       await User.updateOne(
         { _id: session.user.id },
@@ -184,8 +199,9 @@ const page = async ({ searchParams }) => {
   // Always check isActive from the database (not the session token),
   // because the JWT token is only set at login and can become stale
   // if the user subscribes after logging in.
-  const res = await getUser();
-  const user = res?.data ? JSON.parse(res.data) : null;
+  // (Loaded fresh from the database with the page data above.)
+  // Old: const res = await getUser(); const user = res?.data ? JSON.parse(res.data) : null;
+  const user = pageData.user;
 
   // Any store on an active paid plan should drop straight into the product
   // steps — the "Go to Stripe Connect" gate is only for stores with no active
