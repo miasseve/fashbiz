@@ -45,6 +45,10 @@ const productSchema = new mongoose.Schema({
   consignorAccount: { type: String },
   sold: { type: Boolean, default: false },
   soldVia: { type: String, enum: ["ree", "shopify"], default: null },
+  // When it was marked sold. Discover keeps showing a sold item (labelled
+  // "Sold") for 30 days after this, then hides it — see
+  // soldVisibilityFilter in lib/publicProductSerializer.js. Cleared on unsell.
+  soldAt: { type: Date, default: null },
   archived: { type: Boolean, default: false },
   wixProductId: { type: String, required: false },
   shopifyProductId: { type: String, required: false },

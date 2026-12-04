@@ -105,6 +105,7 @@ export async function POST(req) {
 
         product.sold = true;
         product.soldVia = "shopify";
+        product.soldAt = new Date();
         await product.save();
 
         // Stock 0 + DRAFT on the store the product lives on (the owner's own
@@ -224,6 +225,7 @@ export async function POST(req) {
         // Inventory set to 0 externally — mark as sold
         product.sold = true;
         product.soldVia = "shopify";
+        product.soldAt = new Date();
         await product.save();
 
         const owner = await User.findById(product.userId);
@@ -240,6 +242,7 @@ export async function POST(req) {
         // Inventory restored (return/correction) — unmark as sold
         product.sold = false;
         product.soldVia = undefined;
+        product.soldAt = null;
         await product.save();
 
         // Re-enable the product (ACTIVE) on the store it lives on.

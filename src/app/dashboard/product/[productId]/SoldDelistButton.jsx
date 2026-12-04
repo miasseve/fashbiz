@@ -8,9 +8,10 @@ import { toast } from "react-toastify";
 import { FaCartShopping } from "react-icons/fa6";
 import { markProductSoldManually } from "@/actions/productActions";
 
-// Free-plan stores don't get automatic Shopify sync, so this is their way
-// to mark an in-store sale — it delists the product everywhere the same
-// way a real Shopify sale or a barcode scan already does.
+// The store's way to mark an in-store sale (every plan) — it delists the
+// product everywhere the same way a real Shopify sale or a barcode scan
+// already does. In the Discover app the item then shows as "Sold" for 30
+// days before it is hidden.
 const SoldDelistButton = ({ productId, sold }) => {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -27,7 +28,7 @@ const SoldDelistButton = ({ productId, sold }) => {
   const handleMarkSold = async () => {
     const result = await Swal.fire({
       title: "Mark this product as sold?",
-      text: "It will be removed from your webstore and Instagram too.",
+      text: "It will be removed from your webstore and Instagram too. In the leStores app it shows as Sold for 30 days, then disappears.",
       icon: "warning",
       showCancelButton: true,
       confirmButtonText: "Yes, mark sold",

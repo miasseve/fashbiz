@@ -2,6 +2,7 @@ import dbConnect from "@/lib/db";
 import User from "@/models/User";
 import SsoCode from "@/models/SsoCode";
 import { requireApiKey, handlePreflight } from "@/lib/apiKeyMiddleware";
+import { signDiscoverToken } from "@/lib/discoverSession";
 
 export async function OPTIONS() {
   return handlePreflight();
@@ -40,6 +41,8 @@ export async function POST(req) {
       lastname: user.lastname,
       email: user.email,
       role: user.role,
+      // Sent back by Discover on store-only actions (mark as sold).
+      token: signDiscoverToken({ uid: user._id, role: user.role }),
     });
   } catch (error) {
     console.error("Auth exchange error:", error);

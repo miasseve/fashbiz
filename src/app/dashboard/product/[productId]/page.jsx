@@ -37,9 +37,9 @@ const Page = async ({ params }) => {
 
   const session = await auth();
   const canPostIG = canPostToInstagram(session?.user?.subscriptionType);
-  // Free-plan stores don't get automatic Shopify-sync delisting, so they
-  // need the manual "Mark Sold / Delist" button; paid subscribers already
-  // have that happen automatically via the real Shopify sale webhook.
+  // Free-plan stores don't get automatic Shopify-sync delisting; paid
+  // subscribers have online sales delisted via the Shopify sale webhook.
+  // Both get the manual "Mark Sold / Delist" button for in-store sales.
   const isFreePlan = !session?.user?.subscriptionType || session.user.subscriptionType === "free";
 
   // Brand/Ree-Collect items are a different product type (brandPrice, no
@@ -220,17 +220,17 @@ const Page = async ({ params }) => {
 
             {/* Sold status / manual delist for free-plan stores */}
             <div className="flex items-center justify-between flex-wrap gap-3 border-t border-gray-200 pt-4">
-              {isFreePlan ? (
+              {/* Every plan gets the manual button now (Mia, Dec 2026) — an
+                  in-store sale needs marking on paid plans too. Paid plans
+                  still auto-delist online sales via the Shopify webhook. */}
+              <div className="flex flex-col gap-1">
                 <SoldDelistButton productId={parsedProduct._id} sold={parsedProduct.sold} />
-              ) : parsedProduct.sold ? (
-                <div className="flex items-center gap-2 text-red-600 font-semibold">
-                  Item sold — no longer available
-                </div>
-              ) : (
-                <div className="text-sm text-gray-500">
-                  Auto-delists on your webstore when it sells.
-                </div>
-              )}
+                {!isFreePlan && !parsedProduct.sold && (
+                  <div className="text-sm text-gray-500">
+                    Online sales auto-delist on your webstore.
+                  </div>
+                )}
+              </div>
 
               {/* Compact edit/delete — same actions as before, just icon-sized */}
               <div className="flex items-center gap-2 ml-auto">

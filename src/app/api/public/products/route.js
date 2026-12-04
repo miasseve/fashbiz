@@ -4,7 +4,7 @@ import Product from "@/models/Product";
 import cloudinary from "@/lib/cloudinary";
 import crypto from "crypto";
 import { requireApiKey, handlePreflight } from "@/lib/apiKeyMiddleware";
-import { serializePublicProduct } from "@/lib/publicProductSerializer";
+import { serializePublicProduct, soldVisibilityFilter } from "@/lib/publicProductSerializer";
 import { getActiveReservationsByProduct } from "@/lib/reservationLib";
 import { createShopifyProduct } from "@/actions/shopifyAction";
 
@@ -31,7 +31,8 @@ export async function GET(req) {
     const { searchParams } = new URL(req.url);
     const storeId = searchParams.get("storeId");
 
-    const filter = { archived: { $ne: true }, needsReview: { $ne: true } };
+    // Sold items stay listed (as "Sold") for 30 days, then drop out of the app.
+    const filter = { archived: { $ne: true }, needsReview: { $ne: true }, ...soldVisibilityFilter() };
     if (storeId) {
       const store = await User.findOne({ _id: storeId, role: "store", isVerified: true }).select("_id");
       if (!store) {

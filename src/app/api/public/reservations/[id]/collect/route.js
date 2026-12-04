@@ -30,7 +30,7 @@ export async function POST(req, { params }) {
     reservation.state = "COLLECTED";
     await reservation.save();
 
-    await Product.findByIdAndUpdate(reservation.productId, { sold: true, soldVia: "ree" });
+    await Product.findByIdAndUpdate(reservation.productId, { sold: true, soldVia: "ree", soldAt: new Date() });
 
     return Response.json({ ok: true, state: reservation.state });
   } catch (error) {

@@ -1548,7 +1548,7 @@ export async function soldProductsByIds(productIds, transactionData = {}) {
     // Mark products as sold in database (sold on REE)
     const result = await Product.updateMany(
       { _id: { $in: productIds } },
-      { $set: { sold: true, soldVia: "ree" } },
+      { $set: { sold: true, soldVia: "ree", soldAt: new Date() } },
     );
 
     if (result.modifiedCount === 0) {
