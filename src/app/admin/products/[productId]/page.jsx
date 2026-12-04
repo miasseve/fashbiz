@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Spinner } from "@heroui/react";
 import { toast } from "react-toastify";
-import { FaArrowLeft, FaTrash, FaStore, FaEdit } from "react-icons/fa";
+import { FaArrowLeft, FaTrash, FaStore, FaEdit, FaCheckCircle } from "react-icons/fa";
 import { CATEGORIES, SUBCATEGORIES } from "@/lib/taxonomy";
 import ColorPicker from "@/components/ColorPicker";
 import { nameToHex, nearestColorName } from "@/lib/colorNaming";
@@ -40,6 +40,8 @@ const AdminProductDetailPage = () => {
   const [error, setError] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [showSoldConfirm, setShowSoldConfirm] = useState(false);
+  const [markingSold, setMarkingSold] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -120,6 +122,22 @@ const AdminProductDetailPage = () => {
     } catch (err) {
       toast.error(err.message || "Something went wrong while deleting.");
       setDeleting(false);
+    }
+  };
+
+  const handleMarkSold = async () => {
+    setMarkingSold(true);
+    try {
+      const res = await fetch(`/api/admin/products/${productId}/sold`, { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to mark sold");
+      setProduct((prev) => ({ ...prev, sold: true, soldVia: "ree", soldAt: json.soldAt || new Date().toISOString() }));
+      toast.success("Marked as sold");
+      setShowSoldConfirm(false);
+    } catch (err) {
+      toast.error(err.message || "Something went wrong while marking sold.");
+    } finally {
+      setMarkingSold(false);
     }
   };
 
@@ -211,6 +229,14 @@ const AdminProductDetailPage = () => {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-amber-600 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors"
             >
               <FaEdit className="text-sm" /> Edit Product
+            </button>
+          )}
+          {!editing && !product.sold && (
+            <button
+              onClick={() => setShowSoldConfirm(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 transition-colors"
+            >
+              <FaCheckCircle className="text-sm" /> Mark as Sold
             </button>
           )}
           <button
@@ -549,6 +575,54 @@ const AdminProductDetailPage = () => {
           </div>
         </div>
       </div>
+
+      {/* Mark-sold confirmation — same modal pattern as delete below */}
+      {showSoldConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => !markingSold && setShowSoldConfirm(false)}
+        >
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl p-8" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start gap-5">
+              <div className="flex-shrink-0 w-14 h-14 rounded-full bg-orange-100 flex items-center justify-center">
+                <FaCheckCircle className="text-orange-600 text-xl" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-2xl font-bold text-gray-900">Mark this product as sold?</h3>
+                <p className="mt-2 text-gray-600 leading-relaxed">
+                  <span className="font-semibold text-gray-900">{product.title}</span> will be removed from the
+                  webstore. In the leStores app it shows as Sold for 30 days, then disappears. It stays here in
+                  the admin.
+                </p>
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                onClick={() => setShowSoldConfirm(false)}
+                disabled={markingSold}
+                className="px-5 py-2.5 rounded-lg font-semibold text-gray-700 border border-gray-300 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleMarkSold}
+                disabled={markingSold}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-white bg-orange-600 hover:bg-orange-700 disabled:opacity-60"
+              >
+                {markingSold ? (
+                  <>
+                    <Spinner size="sm" color="white" /> Marking...
+                  </>
+                ) : (
+                  <>
+                    <FaCheckCircle className="text-sm" /> Yes, mark sold
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Delete confirmation modal — same pattern as the Stores & Users list */}
       {showConfirm && (
