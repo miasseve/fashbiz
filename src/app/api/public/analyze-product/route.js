@@ -1,7 +1,9 @@
+import { after } from "next/server";
 import dbConnect from "@/lib/db";
 import cloudinary from "@/lib/cloudinary";
 import { requireApiKey, handlePreflight } from "@/lib/apiKeyMiddleware";
 import { analyzeProductImages } from "@/lib/aiProductAnalysis";
+import { newTimingId, currentRegion, saveAiTiming, dotted } from "@/lib/aiTiming";
 
 export async function OPTIONS() {
   return handlePreflight();
@@ -28,11 +30,19 @@ export async function POST(req) {
   const unauthorized = requireApiKey(req);
   if (unauthorized) return unauthorized;
 
+  // Speed measurement for the admin "AI Speed" page — saved after the
+  // response, never slows the capture.
+  const routeStart = Date.now();
+  const timingId = newTimingId();
+  let imageCount = 0;
+
   try {
     const body = await req.json();
     const rawImages = Array.isArray(body.images) ? body.images.slice(0, 4) : [];
+    imageCount = rawImages.length;
 
     await dbConnect();
+    const uploadStart = Date.now();
 
     // Uploaded in parallel (was sequential — each extra photo added its full
     // upload time on top of the last) and tolerant of a single bad image:
@@ -52,11 +62,36 @@ export async function POST(req) {
       return Response.json({ error: "At least one valid image is required" }, { status: 400 });
     }
 
+    const uploadMs = Date.now() - uploadStart;
+
     const analysis = await analyzeProductImages(images.map((i) => i.url), undefined);
+
+    const routeMs = Date.now() - routeStart;
+    after(() =>
+      saveAiTiming(timingId, {
+        source: "discover",
+        region: currentRegion(),
+        ok: true,
+        images: analysis._meta?.imagesAnalyzed || images.length,
+        refined: !!analysis._meta?.refinedWithExamples,
+        similarCount: analysis._meta?.similarExamplesUsed || 0,
+        ...dotted("server", { ...(analysis._meta?.timings || {}), uploadMs, routeMs }),
+      })
+    );
 
     return Response.json({ ok: true, images, analysis });
   } catch (error) {
     console.error("Public analyze-product error:", error);
+    after(() =>
+      saveAiTiming(timingId, {
+        source: "discover",
+        region: currentRegion(),
+        ok: false,
+        error: String(error.message || error).slice(0, 300),
+        images: imageCount,
+        "server.routeMs": Date.now() - routeStart,
+      })
+    );
     return Response.json({ error: "Something went wrong" }, { status: error.status || 500 });
   }
 }

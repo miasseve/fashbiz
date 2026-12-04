@@ -9,6 +9,7 @@ import { useDispatch, useSelector } from "react-redux";
 import axios from "axios";
 import { setUploadedImagesOfProduct } from "@/features/productSlice";
 import { resizeImageFile } from "./resizeImage";
+import { addUploadBatch, addResize } from "./uploadTiming";
 import CropModal from "./CropModal";
 
 // Up to 4 photos per product — matches what the AI analysis uses (it caps at 4).
@@ -86,7 +87,9 @@ const FirstStep = ({ handleSaveUrl, handleBackStep }) => {
 
   // ── Upload one already-validated file ──
   const uploadOne = async (file) => {
+    const resizeStart = performance.now();
     const resized = await resizeImageFile(file);
+    addResize(performance.now() - resizeStart);
     const formData = new FormData();
     formData.append("file", resized);
     formData.append("isProfileImage", false);
@@ -128,7 +131,9 @@ const FirstStep = ({ handleSaveUrl, handleBackStep }) => {
     const previous = images[targetIndex];
     setCropBusy(true);
     try {
+      const cropStart = performance.now();
       const uploaded = await uploadOne(croppedFile);
+      addUploadBatch(performance.now() - cropStart, 0); // a re-upload, not a new photo
       setImages((prev) =>
         prev.map((img, i) => (i === targetIndex ? uploaded : img)),
       );
@@ -194,10 +199,13 @@ const FirstStep = ({ handleSaveUrl, handleBackStep }) => {
 
     // One at a time, so photos land in the order they were picked. Each
     // lands in the grid uncropped — cropping is an option on the tile.
+    // Timed as one batch (what the store actually waits for).
+    const batchStart = performance.now();
     for (const file of filesToUse) {
       // eslint-disable-next-line no-await-in-loop
       await addFile(file);
     }
+    addUploadBatch(performance.now() - batchStart, filesToUse.length);
   };
 
   const handleRemove = async (index) => {
@@ -365,7 +373,9 @@ const FirstStep = ({ handleSaveUrl, handleBackStep }) => {
         const file = new File([blob], "camera-photo.jpeg", {
           type: "image/jpeg",
         });
+        const cameraStart = performance.now();
         await addFile(file);
+        addUploadBatch(performance.now() - cameraStart, 1);
       },
       "image/jpeg",
       0.9,

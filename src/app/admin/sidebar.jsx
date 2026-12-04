@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Spinner } from "@heroui/react";
-import { MdDashboard, MdTimeline, MdSupportAgent, MdDeveloperMode, MdSettings } from "react-icons/md";
+import { MdDashboard, MdTimeline, MdSupportAgent, MdDeveloperMode, MdSettings, MdSpeed } from "react-icons/md";
 import { FaUsers, FaShopify } from "react-icons/fa";
 import { BiLogoProductHunt } from "react-icons/bi";
 import { TbReportAnalytics } from "react-icons/tb";
@@ -77,6 +77,7 @@ const AdminSidebar = ({ isSidebarOpen, toggleSidebar }) => {
     },
     { href: "/admin/support", label: "Support", icon: <MdSupportAgent />, roles: ["admin", "developer"] },
     { href: "/admin/reports", label: "Reports", icon: <TbReportAnalytics />, roles: ["admin", "developer"] },
+    { href: "/admin/ai-speed", label: "AI Speed", icon: <MdSpeed />, roles: ["admin", "developer"] },
     { href: "/admin/platform-fees", label: "Platform Fees", icon: <RiMoneyDollarCircleLine />, roles: ["admin"] },
     { href: "/admin/addon-purchases", label: "Add-On Purchases", icon: <RiMoneyDollarCircleLine />, roles: ["admin","developer"] },
     { href: "/admin/shopify-connections", label: "Shopify Connections", icon: <FaShopify />, roles: ["admin", "developer"] },

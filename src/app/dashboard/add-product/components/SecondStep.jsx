@@ -29,6 +29,17 @@ import { useSession } from "next-auth/react";
 import PointsModal from "./PointsModal";
 import GenerateBarcode from "../../product/[productId]/GenerateBarcode";
 import ProductFormFields from "./ProductFormFields";
+import { getUploadTiming, resetUploadTiming } from "./uploadTiming";
+
+// Sends what the browser measured for this product to the admin "AI Speed"
+// page. Fire-and-forget: a failed report never affects the form.
+const reportClientTiming = (timingId, extra) => {
+  if (!timingId) return;
+  axios
+    .post("/api/ai/timing", { id: timingId, client: { ...getUploadTiming(), ...extra } })
+    .catch(() => {});
+  resetUploadTiming();
+};
 
 const SecondStep = ({
   handleBackStep,
@@ -210,6 +221,8 @@ const SecondStep = ({
         }));
 
       if (imagesFiltered.length > 0) {
+        // From here until the AI answer arrives is what the store waits for.
+        const aiStart = performance.now();
         try {
           const response = await axios.post("/api/ai/analyze-product", {
             imageUrls: imagesFiltered.map((img) => img.url),
@@ -218,9 +231,13 @@ const SecondStep = ({
 
           if (response.status === 200) {
             const data = response.data;
+            const aiWaitMs = performance.now() - aiStart;
+            const timingId = data._meta?.timingId;
 
-            // Store raw AI output for correction tracking
-            setRawAiOutput(data._meta?.rawVisionOutput || data);
+            // Store raw AI output for correction tracking. The server sends
+            // it as _meta.rawAiOutput (this used to read a key that doesn't
+            // exist, so the whole response was stored instead).
+            setRawAiOutput(data._meta?.rawAiOutput || data);
             setAiMeta(data._meta || null);
             setConfidenceScore(data.confidence_score || 0);
 
@@ -269,6 +286,7 @@ const SecondStep = ({
 
             // Fetch AI price suggestion based on store history (skip for demo)
             if (!pointsEnabled && !isDemo && data.category) {
+              const priceStart = performance.now();
               axios
                 .post("/api/ai/suggest-price", {
                   storeId: user.id,
@@ -285,11 +303,21 @@ const SecondStep = ({
                 })
                 .catch((err) => {
                   console.error("Price suggestion error:", err); // TODO: remove debug log
+                })
+                .finally(() => {
+                  reportClientTiming(timingId, {
+                    aiWaitMs,
+                    priceMs: performance.now() - priceStart,
+                    fallback: false,
+                  });
                 });
+            } else {
+              reportClientTiming(timingId, { aiWaitMs, fallback: false });
             }
           }
         } catch (error) {
           console.error("Enhanced AI analysis failed, falling back:", error);
+          const failedTimingId = error.response?.data?._meta?.timingId;
           // Fallback to old endpoint
           try {
             const fallback = await axios.post("/api/google-vision", {
@@ -315,6 +343,11 @@ const SecondStep = ({
           } catch (fbErr) {
             console.error("Fallback vision also failed:", fbErr);
           }
+          // Total wait including the failed attempt and the backup AI.
+          reportClientTiming(failedTimingId, {
+            aiWaitMs: performance.now() - aiStart,
+            fallback: true,
+          });
         } finally {
           setLoading(false);
         }

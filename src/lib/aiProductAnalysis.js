@@ -326,9 +326,23 @@ export async function analyzeProductImages(imageUrls, storeId, options = {}) {
   // Cap at 4 images to control API cost
   validatedUrls = validatedUrls.slice(0, 4);
 
+  // Per-step durations (ms), returned in _meta.timings and recorded by the
+  // calling route for the admin "AI Speed" page. Measurement only — no step
+  // below runs differently because of it.
+  const timings = {};
+  const analysisStart = Date.now();
+  let stepStart = analysisStart;
+  const lap = (key) => {
+    const now = Date.now();
+    timings[key] = now - stepStart;
+    stepStart = now;
+  };
+
   await dbConnect();
+  lap("dbMs");
   const fabrics = await FabricOption.find({ active: true }).sort({ name: 1 });
   const fabricNames = fabrics.map((f) => f.name);
+  lap("fabricsMs");
 
   // The owner's own Shopify collections. Must NEVER break or block the upload:
   // a Shopify error, a timeout or a failed token decrypt all degrade to "no
@@ -360,6 +374,8 @@ export async function analyzeProductImages(imageUrls, storeId, options = {}) {
     }
   }
 
+  lap("collectionsMs");
+
   const collectionRefMap = buildCollectionRefMap(storeCollections);
   const responseSchema = buildProductResponseSchema(collectionRefMap);
 
@@ -390,6 +406,7 @@ export async function analyzeProductImages(imageUrls, storeId, options = {}) {
         - If images show conflicting info, prefer what is most clearly visible`
       : "";
 
+  stepStart = Date.now();
   const visionResponse = await openai.chat.completions.create({
     model: "gpt-4o-mini",
     messages: [
@@ -445,6 +462,7 @@ ${buildCollectionPromptBlock(collectionRefMap)}`,
     temperature: 0.2,
     max_tokens: 800,
   });
+  lap("visionMs");
 
   let visionResult;
   try {
@@ -454,6 +472,7 @@ ${buildCollectionPromptBlock(collectionRefMap)}`,
   }
 
   let similarExamples = [];
+  stepStart = Date.now();
   if (storeId) {
     try {
       const queryText = buildEmbeddingText({
@@ -472,6 +491,7 @@ ${buildCollectionPromptBlock(collectionRefMap)}`,
       console.error("Similarity search failed (non-blocking):", err.message);
     }
   }
+  lap("similarMs");
 
   let finalAiResult = visionResult;
   const needsRefinement = similarExamples.length > 0 && visionResult.confidence_score < 0.85;
@@ -547,6 +567,8 @@ Condition grades: A/B/C`,
       console.error("Refinement parse failed, using vision result");
     }
   }
+  timings.refineMs = needsRefinement ? Date.now() - stepStart : 0;
+  timings.analysisMs = Date.now() - analysisStart;
 
   const normalized = normalizeProductResponse(finalAiResult);
 
@@ -582,6 +604,7 @@ Condition grades: A/B/C`,
       refinedWithExamples: needsRefinement,
       imagesAnalyzed: validatedUrls.length,
       rawAiOutput: visionResult,
+      timings,
     },
   };
 }
