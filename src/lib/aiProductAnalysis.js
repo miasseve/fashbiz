@@ -6,8 +6,14 @@ import { CATEGORIES, SUBCATEGORIES, NORMALIZED_FABRICS } from "@/lib/taxonomy";
 import { retrieveSimilarProducts, buildEmbeddingText } from "@/lib/embeddings";
 import { getStoreCollectionsForUser } from "@/lib/storeCollections";
 import { tagRulesForCollection } from "@/lib/collectionTagRules";
+import { isLightPhotosOn, lightPhotoUrl } from "@/lib/aiPhotoSize";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+// The model every upload uses. Others can only be picked from the admin
+// compare tool, to test them before any switch (speed step 3).
+export const DEFAULT_AI_MODEL = "gpt-4o-mini";
+export const AI_MODEL_CHOICES = ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1-nano", "gpt-4o"];
 
 // ── Required response schema for Structured Outputs ──
 //
@@ -343,6 +349,8 @@ async function loadOwnerCollections(ownerUserId) {
  */
 export async function analyzeProductImages(imageUrls, storeId, options = {}) {
   const { ownerUserId } = options;
+  // Admin compare tool only; every real upload uses the default model.
+  const model = AI_MODEL_CHOICES.includes(options.model) ? options.model : DEFAULT_AI_MODEL;
   // Optional progress callback ("reading" -> "similar" -> "refining" ->
   // "finishing") for the dashboard's loading screen. Never allowed to break
   // the analysis.
@@ -396,11 +404,13 @@ export async function analyzeProductImages(imageUrls, storeId, options = {}) {
       timings[key] = Date.now() - start;
     }
   };
-  const [fabrics, storeCollections] = await Promise.all([
+  const [fabrics, storeCollections, lightPhotos] = await Promise.all([
     timed("fabricsMs", () =>
       FabricOption.find({ active: true }).select("name").sort({ name: 1 }).lean()
     ),
     timed("collectionsMs", () => loadOwnerCollections(ownerUserId)),
+    // "Light photos" switch (speed fix 6), unless the compare tool forces it.
+    typeof options.lightPhotos === "boolean" ? options.lightPhotos : isLightPhotosOn(),
   ]);
   const fabricNames = fabrics.map((f) => f.name);
 
@@ -419,9 +429,11 @@ export async function analyzeProductImages(imageUrls, storeId, options = {}) {
     );
   }
 
+  // With light photos on, the AI fetches a 1024px copy of each photo (see
+  // aiPhotoSize.js). The stored photos are untouched either way.
   const imageContentBlocks = validatedUrls.map((url) => ({
     type: "image_url",
-    image_url: { url },
+    image_url: { url: lightPhotos ? lightPhotoUrl(url) : url },
   }));
 
   const multiImageNote =
@@ -437,7 +449,7 @@ export async function analyzeProductImages(imageUrls, storeId, options = {}) {
   phase("reading");
   stepStart = Date.now();
   const visionResponse = await openai.chat.completions.create({
-    model: "gpt-4o-mini",
+    model,
     messages: [
       {
         role: "system",
@@ -553,7 +565,7 @@ Tags: ${p.shopify_tags?.join(", ") || "none"}`;
 
     try {
       const refinementResponse = await openai.chat.completions.create({
-        model: "gpt-4o-mini",
+        model,
         messages: [
           {
             role: "system",
@@ -635,6 +647,8 @@ Condition grades: A/B/C`,
       similarExamplesUsed: similarExamples.length,
       refinedWithExamples: needsRefinement,
       imagesAnalyzed: validatedUrls.length,
+      lightPhotos,
+      model,
       rawAiOutput: visionResult,
       timings,
     },

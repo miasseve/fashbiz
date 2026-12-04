@@ -64,6 +64,8 @@ export async function GET(request) {
       refinedRuns: { $sum: { $cond: [{ $eq: ["$refined", true] }, 1, 0] } },
       // AI already started on the photo step, before "Next" (speed fix 3).
       earlyRuns: { $sum: { $cond: [{ $eq: ["$client.early", true] }, 1, 0] } },
+      // AI was sent the 1024px "light" photos (speed fix 6).
+      lightRuns: { $sum: { $cond: [{ $eq: ["$lightPhotos", true] }, 1, 0] } },
       avgImages: { $avg: "$images" },
     };
     for (const [key, input] of METRICS) {
@@ -89,7 +91,7 @@ export async function GET(request) {
     // failures still belong in the report — add an empty entry for it.
     for (const [region, failed] of failedMap) {
       if (!byRegion.some((g) => g._id === region)) {
-        byRegion.push({ _id: region, runs: failed, refinedRuns: 0, earlyRuns: 0, avgImages: null });
+        byRegion.push({ _id: region, runs: failed, refinedRuns: 0, earlyRuns: 0, lightRuns: 0, avgImages: null });
       }
     }
 
@@ -109,6 +111,7 @@ export async function GET(request) {
         failed: failedMap.get(g._id) || 0,
         refinedRuns: g.refinedRuns,
         earlyRuns: g.earlyRuns || 0,
+        lightRuns: g.lightRuns || 0,
         avgImages: g.avgImages == null ? null : Math.round(g.avgImages * 10) / 10,
         steps,
       };

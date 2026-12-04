@@ -19,6 +19,8 @@ const AiTimingSchema = new mongoose.Schema(
     images: { type: Number, default: 0 },
     refined: { type: Boolean, default: false },
     similarCount: { type: Number, default: 0 },
+    // The AI was sent the 1024px "light" copy of the photos (speed fix 6).
+    lightPhotos: { type: Boolean, default: false },
 
     // Measured on the server.
     server: {

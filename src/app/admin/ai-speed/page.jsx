@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Spinner } from "@heroui/react";
 import { toast } from "react-toastify";
+import CompareCard from "./CompareCard";
 
 // Plain-language names for each measured step, in page order. `who` says
 // where it was measured: the store's browser or our server.
@@ -41,7 +42,8 @@ function summaryText(data) {
     lines.push(
       "",
       `Server region: ${regionName(r.region)} — ${r.runs} uploads${r.failed ? `, ${r.failed} failed` : ""}` +
-        (r.earlyRuns ? `, AI started early in ${r.earlyRuns}` : "")
+        (r.earlyRuns ? `, AI started early in ${r.earlyRuns}` : "") +
+        (r.lightRuns ? `, light photos in ${r.lightRuns}` : "")
     );
     for (const s of STEPS) {
       const v = r.steps[s.key];
@@ -148,6 +150,9 @@ const AiSpeedPage = () => {
               {r.earlyRuns > 0 && (
                 <span className="text-sm text-gray-600">AI started early in {r.earlyRuns}</span>
               )}
+              {r.lightRuns > 0 && (
+                <span className="text-sm text-gray-600">light photos in {r.lightRuns}</span>
+              )}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -216,6 +221,9 @@ const AiSpeedPage = () => {
           </div>
         </div>
       )}
+
+      {/* Light-photos switch + side-by-side AI test (speed fix 6, step 3 models) */}
+      <CompareCard />
     </div>
   );
 };

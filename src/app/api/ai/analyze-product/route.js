@@ -73,6 +73,7 @@ export async function POST(req) {
           images: result._meta?.imagesAnalyzed || urls.length,
           refined: !!result._meta?.refinedWithExamples,
           similarCount: result._meta?.similarExamplesUsed || 0,
+          lightPhotos: !!result._meta?.lightPhotos,
           ...dotted("server", { ...t, routeMs }),
         })
       );
