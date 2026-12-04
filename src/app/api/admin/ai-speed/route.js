@@ -83,6 +83,14 @@ export async function GET(request) {
     ]);
     const failedMap = new Map(failedByRegion.map((f) => [f._id, f.failed]));
 
+    // A region where every run failed has no successful row to group, but its
+    // failures still belong in the report — add an empty entry for it.
+    for (const [region, failed] of failedMap) {
+      if (!byRegion.some((g) => g._id === region)) {
+        byRegion.push({ _id: region, runs: failed, refinedRuns: 0, avgImages: null });
+      }
+    }
+
     const regions = byRegion.map((g) => {
       const steps = {};
       for (const [key] of METRICS) {
