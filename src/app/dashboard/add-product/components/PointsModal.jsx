@@ -26,6 +26,7 @@ const PointsModal = ({
   availableRules,
   onConfirm,
   isSubmitting = false,
+  submittingText = "", // what is happening right now while saving (optional)
 }) => {
   // Get the current applicable rule
   const currentRule = getPointRuleForProduct(
@@ -175,7 +176,7 @@ const PointsModal = ({
               isDisabled={pointsLoading || !isValid || isSubmitting}
               isLoading={isSubmitting}
             >
-              {isSubmitting ? "Submitting..." : "Confirm & Continue"}
+              {isSubmitting ? submittingText || "Submitting..." : "Confirm & Continue"}
             </Button>
           </ModalFooter>
         </form>

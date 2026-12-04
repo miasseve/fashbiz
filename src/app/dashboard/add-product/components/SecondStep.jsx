@@ -31,6 +31,12 @@ import GenerateBarcode from "../../product/[productId]/GenerateBarcode";
 import ProductFormFields from "./ProductFormFields";
 import { getUploadTiming, resetUploadTiming } from "./uploadTiming";
 import { startAnalysis, onPhase, cancelAnalysis } from "./aiAnalysis";
+import {
+  useSaveText,
+  SAVE_STEPS_SHOP,
+  SAVE_STEPS_NO_SHOP,
+  SAVE_FINISHING_TEXT,
+} from "./saveProgress";
 
 // What the loading screen says during each step of the AI run.
 const AI_PHASE_TEXT = {
@@ -442,6 +448,7 @@ const SecondStep = ({
 
   const handleFinalProductCreation = async (data) => {
     if (!data) return;
+    setSaveStage("save");
     try {
       const productPayload = {
         ...data,
@@ -465,6 +472,7 @@ const SecondStep = ({
       if (response.status === 200) {
         const createdProduct = JSON.parse(response.data.product);
         setProductDetails(createdProduct);
+        setSaveStage("finish"); // the product exists; only the small follow-ups are left
 
         // ── Save as gold example for future retrieval ──
         try {
@@ -526,6 +534,8 @@ const SecondStep = ({
     } catch (e) {
       console.log("Error in product creation:", e);
       toast.error("Failed to create product. Please try again.");
+    } finally {
+      setSaveStage(null);
     }
   };
 
@@ -541,6 +551,13 @@ const SecondStep = ({
   };
 
   const [pointsSubmitting, setPointsSubmitting] = useState(false);
+
+  // What the save buttons say while the product is being saved:
+  // null = not saving, "save" = creating the product, "finish" = follow-ups.
+  const [saveStage, setSaveStage] = useState(null);
+  const savingSteps = isDemo || collectSelection ? SAVE_STEPS_NO_SHOP : SAVE_STEPS_SHOP;
+  const stepText = useSaveText(saveStage === "save", savingSteps);
+  const saveText = saveStage === "finish" ? SAVE_FINISHING_TEXT : stepText;
 
   const handlePointsConfirm = async (confirmedPoints) => {
     const updatedData = { ...formData, pointsValue: confirmedPoints };
@@ -647,10 +664,12 @@ const SecondStep = ({
                 </Button>
                 <Button
                   type="submit"
-                  isLoading={isSubmitting}
+                  isLoading={isSubmitting || !!saveStage}
                   className="success-btn"
                 >
-                  Submit Product Info
+                  {/* Idle label unchanged. While working it says what is happening
+                      instead of a silent spinner. */}
+                  {saveText || (isSubmitting ? "Getting ready…" : "Submit Product Info")}
                 </Button>
               </CardFooter>
             </form>
@@ -729,11 +748,14 @@ const SecondStep = ({
           </ModalBody>
 
           <div className="flex justify-center mb-6">
+            {/* Disabled while saving so a second click can't create the product twice. */}
             <button
               onClick={handleCollectSubmit}
-              className="px-8 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-md text-lg"
+              disabled={!!saveStage}
+              aria-live="polite"
+              className="px-8 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-md text-lg disabled:opacity-70 disabled:cursor-wait"
             >
-              Continue
+              {saveText || "Continue"}
             </button>
           </div>
         </ModalContent>
@@ -748,6 +770,7 @@ const SecondStep = ({
         availableRules={availableRules}
         onConfirm={handlePointsConfirm}
         isSubmitting={pointsSubmitting}
+        submittingText={saveText}
       />
     </>
   );

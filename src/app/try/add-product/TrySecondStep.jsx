@@ -13,6 +13,10 @@ import { toast } from "react-toastify";
 import Link from "next/link";
 import GenerateBarcode from "../../dashboard/product/[productId]/GenerateBarcode";
 import ProductFormFields from "@/app/dashboard/add-product/components/ProductFormFields";
+import {
+  useSaveText,
+  SAVE_STEPS_NO_SHOP,
+} from "@/app/dashboard/add-product/components/saveProgress";
 
 // Get or create a guest session ID stored in a cookie
 function getGuestSessionId() {
@@ -67,6 +71,10 @@ const TrySecondStep = ({ handleBackStep, handleAddMoreProducts }) => {
         })),
     },
   });
+
+  // Submit button text while saving. Guest products are never sent to Shopify,
+  // so the "adding to shop" steps are left out here.
+  const saveText = useSaveText(isSubmitting, SAVE_STEPS_NO_SHOP);
 
   // Fetch fabric options
   useEffect(() => {
@@ -418,7 +426,7 @@ const TrySecondStep = ({ handleBackStep, handleAddMoreProducts }) => {
                   isLoading={isSubmitting}
                   className="success-btn"
                 >
-                  Submit Product
+                  {saveText || "Submit Product"}
                 </Button>
               </CardFooter>
             </form>
