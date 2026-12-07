@@ -108,6 +108,13 @@ const productSchema = new mongoose.Schema({
   },
 }, { timestamps: true });
 
+// "This store's products, newest first" — used by the Add Product page (product
+// counts), Inventory and Items Sold. Without it the database had to look
+// through every store's products to find one store's. Mongoose creates it on
+// the live database by itself on the next deploy (a one-time background build;
+// nothing is changed or deleted). Safe to drop again at any time.
+productSchema.index({ userId: 1, createdAt: -1 });
+
 const Product =
   mongoose.models.Product || mongoose.model("Product", productSchema);
 
