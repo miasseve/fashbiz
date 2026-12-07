@@ -10,10 +10,8 @@ import SiteSetting from "@/models/SiteSetting";
  * phone photo it only ever uses about 768x1024. Asking Cloudinary for a
  * 1024px copy should give the AI the same picture with less to download.
  *
- * Off by default. Switched from Admin → AI Speed ("Light photos" switch),
- * which writes the SiteSetting below — no redeploy needed. The compare tool on
- * that page runs the same photos both ways so the switch is only turned on if
- * it is actually faster with the same answers.
+ * Turned ON in code (LIGHT_PHOTOS_ON below). It used to be an admin switch on
+ * the AI Speed page (a SiteSetting); that page has been removed.
  *
  * Only the URL the AI is given changes. The stored photos, the product and
  * what the shop shows are untouched.
@@ -33,13 +31,20 @@ export function lightPhotoUrl(url) {
   return `${url.slice(0, at + marker.length)}${LIGHT_PHOTO_TRANSFORM}/${rest}`;
 }
 
+// ON for everyone since Dec 2026. The admin switch lived on the AI Speed page,
+// which was removed, so the choice is made here in code now. Set to false to
+// go back to full-size photos (one redeploy). While this is true the
+// database setting below is not read at all.
+const LIGHT_PHOTOS_ON = true;
+
 // Read at most once a minute per server: the switch is flipped rarely, and
 // every database round trip counts on the upload path.
 const CACHE_MS = 60 * 1000;
 let cached = null; // { at, on }
 
-/** Whether the switch is on. Never throws — any problem means "off". */
+/** Whether light photos are used. Never throws — any problem means "off". */
 export async function isLightPhotosOn() {
+  if (LIGHT_PHOTOS_ON) return true;
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.on;
   try {
     await dbConnect();
