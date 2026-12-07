@@ -503,6 +503,11 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
         <p className="text-[1.2rem] text-gray-500 mt-0">
           ( Add up to {MAX_IMAGES} photos — they can be selected all at once )
         </p>
+        {/* The label is where the AI reads brand, size and fabric — a clear
+            photo of it makes the biggest difference to the result. */}
+        <p className="text-[1.2rem] text-gray-700 mt-2 inline-block rounded-md bg-amber-50 border border-amber-200 px-3 py-1">
+          Tip: add a clear photo of the label or tag — it gives the best brand, size and fabric.
+        </p>
 
         {/* Ordered list of photos, with the "+" frame at the end */}
         <div className="grid lg:grid-cols-3 grid-cols-2 gap-4 mt-6">

@@ -53,7 +53,11 @@ const PRODUCT_RESPONSE_SCHEMA = {
           description:
             "Brand name. Set from a clearly legible label/logo, OR from a trademarked signature print/pattern (e.g. a monogram canvas, a house check) that is itself a recognized brand mark — that counts as confirmed, not a guess. 'Unbranded' only when neither a label nor a signature pattern is visible; a generic silhouette/shape alone is NOT enough evidence for this field.",
         },
-        size: { type: "string", description: "Normalized size format (S, M, L, EU 38, etc.)" },
+        size: {
+          type: "string",
+          description:
+            'Normalized size format (S, M, L, EU 38, etc.) read from a visible size label. Empty string "" when no size is readable — never guessed.',
+        },
         category: {
           type: "string",
           enum: CATEGORIES,
@@ -482,7 +486,7 @@ export async function analyzeProductImages(imageUrls, storeId, options = {}) {
           - Return { "name": "navy", "hex": "#1B2A6B" } for a single dominant color
           - If multiple distinct colors or patterns exist, return { "name": "multicolor", "hex": "#FFFFFF" }
           - Be specific — prefer "cream" over "white", "burgundy" over "red", "olive" over "green" where accurate
-        - Size: extract from labels if visible, otherwise estimate; use format S/M/L/XL or EU/IT/US sizes
+        - Size: ONLY from a size label, tag or printed size that is actually readable in the image(s); use format S/M/L/XL or EU/IT/US sizes. If no size is readable, return an empty string "" — never estimate or guess a size from how the garment looks (the store fills it in). Exception: bags, jewellery and other accessories that come in one size get "One Size"
         - Condition: assess from visible wear, stains, pilling, damage in the image
         - Tags: include product type, gender (men/women/unisex), color, style (casual/formal/vintage)
         - confidence_score: rate 0-1 based on image clarity and label visibility. Multiple clear images should increase confidence.
