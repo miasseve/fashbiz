@@ -2,6 +2,7 @@ import dbConnect from "@/lib/db";
 import cloudinary from "@/lib/cloudinary";
 import { requireApiKey, handlePreflight } from "@/lib/apiKeyMiddleware";
 import { analyzeProductImages } from "@/lib/aiProductAnalysis";
+import { isOwnProductPhoto } from "@/lib/productPhotoUpload";
 
 export async function OPTIONS() {
   return handlePreflight();
@@ -30,6 +31,22 @@ export async function POST(req) {
 
   try {
     const body = await req.json();
+
+    // New way: Discover already uploaded the photos straight to Cloudinary
+    // (see /api/public/upload/sign) and only sends the links. Only links into
+    // our own product folder are accepted — never a picture from elsewhere.
+    if (Array.isArray(body.uploaded) && body.uploaded.length > 0) {
+      const uploaded = body.uploaded.slice(0, 4).map((p) => ({ url: p?.url, publicId: p?.publicId }));
+      if (!uploaded.every(isOwnProductPhoto)) {
+        return Response.json({ error: "Photos must be uploaded to Le Stores first" }, { status: 400 });
+      }
+      await dbConnect();
+      const analysis = await analyzeProductImages(uploaded.map((i) => i.url), undefined);
+      return Response.json({ ok: true, images: uploaded, analysis });
+    }
+
+    // Old way (still supported — older app versions, and the fallback when a
+    // direct upload fails): photos arrive as data URLs and are uploaded here.
     const rawImages = Array.isArray(body.images) ? body.images.slice(0, 4) : [];
 
     await dbConnect();

@@ -55,8 +55,11 @@ async function uploadDirect(file, timeoutMs) {
   form.append("api_key", sig.apiKey);
   form.append("timestamp", String(sig.timestamp));
   form.append("signature", sig.signature);
-  form.append("folder", sig.folder);
-  form.append("format", sig.format);
+  // Exactly the settings the permission was signed for (folder, format,
+  // allowed file types) — Cloudinary rejects the upload if any differ.
+  for (const [key, value] of Object.entries(sig.params || { folder: sig.folder, format: sig.format })) {
+    form.append(key, String(value));
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
