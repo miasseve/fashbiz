@@ -32,6 +32,18 @@ export function signDiscoverToken({ uid, role }) {
   return `${payload}.${sign(payload)}`;
 }
 
+/**
+ * The token Discover sent on a store-only request: an `Authorization: Bearer`
+ * header (used on GET, which has no body) or `token` in the JSON body (how
+ * "mark as sold" has always sent it).
+ * @returns {{ uid: string, role: string|null } | null}
+ */
+export function discoverSessionFrom(req, body) {
+  const header = req.headers.get("authorization") || "";
+  const bearer = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : null;
+  return verifyDiscoverToken(bearer || body?.token);
+}
+
 /** @returns {{ uid: string, role: string|null } | null}  null when missing, forged or expired */
 export function verifyDiscoverToken(token) {
   if (typeof token !== "string" || !token.includes(".")) return null;
