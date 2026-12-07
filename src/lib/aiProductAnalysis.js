@@ -77,7 +77,8 @@ const PRODUCT_RESPONSE_SCHEMA = {
         fabric: {
           type: "array",
           items: { type: "string" },
-          description: "Allowed material vocabulary",
+          description:
+            "Allowed material vocabulary. From a readable care label, or a fabric unmistakable from the photo (denim, leather, …). Empty [] when unknown — never guessed.",
         },
         description: { type: "string", description: "Short resale-ready copy" },
         condition_grade: {
@@ -448,9 +449,14 @@ export async function analyzeProductImages(imageUrls, storeId, options = {}) {
 
   // With light photos on, the AI fetches a 1024px copy of each photo (see
   // aiPhotoSize.js). The stored photos are untouched either way.
+  //
+  // detail: "high" — without it OpenAI picks the level itself ("auto") and
+  // can read a photo in its quick 512px low-detail mode, where small label
+  // text (brand, size, care label) isn't readable. Costs a little more per
+  // photo on the existing OpenAI bill.
   const imageContentBlocks = validatedUrls.map((url) => ({
     type: "image_url",
-    image_url: { url: lightPhotos ? lightPhotoUrl(url) : url },
+    image_url: { url: lightPhotos ? lightPhotoUrl(url) : url, detail: "high" },
   }));
 
   const multiImageNote =
@@ -481,7 +487,7 @@ export async function analyzeProductImages(imageUrls, storeId, options = {}) {
 
         Rules:
         - Pick the BEST matching category and subcategory from the provided lists
-        - Fabric: pick from the store fabric list first, then standard fabrics
+        - Fabric: pick from the store fabric list first, then standard fabrics. Take it from a readable care/composition label when there is one. Without a label, only name a fabric that is unmistakable from the photo itself (e.g. denim, leather, suede, fur, sequins); otherwise return an empty list [] — never guess (the store fills it in)
         - Color: analyze the dominant color visually and return both a descriptive name and its exact hex code
           - Return { "name": "navy", "hex": "#1B2A6B" } for a single dominant color
           - If multiple distinct colors or patterns exist, return { "name": "multicolor", "hex": "#FFFFFF" }
