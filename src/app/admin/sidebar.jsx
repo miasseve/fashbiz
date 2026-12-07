@@ -77,7 +77,9 @@ const AdminSidebar = ({ isSidebarOpen, toggleSidebar }) => {
     },
     { href: "/admin/support", label: "Support", icon: <MdSupportAgent />, roles: ["admin", "developer"] },
     { href: "/admin/reports", label: "Reports", icon: <TbReportAnalytics />, roles: ["admin", "developer"] },
-    { href: "/admin/ai-speed", label: "AI Speed", icon: <MdSpeed />, roles: ["admin", "developer"] },
+    // AI Speed page removed — not wanted in the admin panel. It is in git
+    // history (commits 05f8b25…63121c5) if it is ever needed again.
+    // { href: "/admin/ai-speed", label: "AI Speed", icon: <MdSpeed />, roles: ["admin", "developer"] },
     { href: "/admin/platform-fees", label: "Platform Fees", icon: <RiMoneyDollarCircleLine />, roles: ["admin"] },
     { href: "/admin/addon-purchases", label: "Add-On Purchases", icon: <RiMoneyDollarCircleLine />, roles: ["admin","developer"] },
     { href: "/admin/shopify-connections", label: "Shopify Connections", icon: <FaShopify />, roles: ["admin", "developer"] },

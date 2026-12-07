@@ -39,7 +39,7 @@ export async function proxy(req) {
     "/admin/reports",
     "/admin/developer",
     "/admin/shopify-connections",
-    "/admin/ai-speed",
+    // "/admin/ai-speed", // page removed
   ];
 
   const isPublic = publicRoutes.includes(nextUrl.pathname);
