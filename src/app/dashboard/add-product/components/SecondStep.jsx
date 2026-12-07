@@ -457,13 +457,18 @@ const SecondStep = ({
             value_score: data.pointsValue || 0,
           };
 
-          await axios.post("/api/ai/approve-product", {
-            productId: createdProduct._id,
-            storeId: user.id,
-            imageUrl: imagesFiltered[0]?.url || "",
-            rawAiOutput: rawAiOutput || {},
-            approvedOutput,
-          });
+          // Not awaited: it records the store's corrections (and an embedding,
+          // an extra AI call) for later — the product is already saved, so the
+          // store shouldn't wait for it before seeing the barcode.
+          axios
+            .post("/api/ai/approve-product", {
+              productId: createdProduct._id,
+              storeId: user.id,
+              imageUrl: imagesFiltered[0]?.url || "",
+              rawAiOutput: rawAiOutput || {},
+              approvedOutput,
+            })
+            .catch((approveErr) => console.error("Failed to save approved product:", approveErr));
         } catch (approveErr) {
           // Non-blocking — don't fail product creation
           console.error("Failed to save approved product:", approveErr);

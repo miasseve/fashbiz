@@ -15,8 +15,17 @@ const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 export const DEFAULT_AI_MODEL = "gpt-4o-mini";
 export const AI_MODEL_CHOICES = ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1-nano", "gpt-4o"];
 
-// The second "polish" AI call runs only when the first answer's confidence is
-// below this (and similar listings were found). Was 0.85 until Dec 2026.
+// The second "polish" round: look up similar approved listings, then a second
+// AI call that rewrites the answer in their style. OFF since Dec 2026 — it
+// added a few seconds, and because it can't see the photos it could turn a
+// correct detail into a wrong one. With it off, the similar-listings lookup
+// is skipped too (it only fed the polish), so the form fills straight after
+// the AI has read the photos. Set to true to bring both back.
+export const USE_POLISH_ROUND = false;
+
+// When the polish round is on, it runs only when the first answer's
+// confidence is below this (and similar listings were found). Was 0.85,
+// then 0.7.
 export const REFINE_BELOW_CONFIDENCE = 0.7;
 
 // ── Required response schema for Structured Outputs ──
@@ -518,7 +527,7 @@ ${buildCollectionPromptBlock(collectionRefMap)}`,
 
   let similarExamples = [];
   stepStart = Date.now();
-  if (storeId) {
+  if (USE_POLISH_ROUND && storeId) {
     phase("similar");
     try {
       const queryText = buildEmbeddingText({
@@ -545,7 +554,9 @@ ${buildCollectionPromptBlock(collectionRefMap)}`,
   // reasonably confident answer goes straight to the form. Raise it back to
   // 0.85 to polish more uploads again.
   const needsRefinement =
-    similarExamples.length > 0 && visionResult.confidence_score < REFINE_BELOW_CONFIDENCE;
+    USE_POLISH_ROUND &&
+    similarExamples.length > 0 &&
+    visionResult.confidence_score < REFINE_BELOW_CONFIDENCE;
 
   // The refinement pass aligns WRITING STYLE against other approved listings.
   // Collection placement is a factual call about this garment, and another
