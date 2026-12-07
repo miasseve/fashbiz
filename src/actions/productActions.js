@@ -1,4 +1,5 @@
 "use server";
+import { after } from "next/server";
 import { auth } from "@/auth";
 import dbConnect from "@/lib/db";
 import Product from "@/models/Product";
@@ -37,7 +38,47 @@ import { getShopifyStorefrontPassword, buildStorefrontLink } from "@/lib/shopify
 //   unarchiveWixProduct
 // } from "./wixActions";
 
+/**
+ * Puts a just-created Shopify product into the store collection the AI / the
+ * owner picked. Never throws — every outcome is logged with the reason.
+ */
+async function placeProductInStoreCollection(shopifyProductId, pickedCollection, storeConfig) {
+  try {
+    const placement = await addProductToStoreCollection(
+      shopifyProductId,
+      pickedCollection.id,
+      storeConfig,
+    );
+    const label = placement.title || pickedCollection.title || pickedCollection.id;
+    if (placement.status === "added") {
+      console.log(`[collection] Added ${shopifyProductId} to "${label}"`);
+    } else if (placement.status === "tagged") {
+      // Equally a success, by the other mechanism: the collection fills itself
+      // from its rules, so the product was tagged to match instead of being
+      // written into the collection. Logged distinctly, and with the tags,
+      // because which mechanism ran is the only evidence that the live
+      // manual/rule-driven check is working.
+      console.log(
+        `[collection] Tagged ${shopifyProductId} for "${label}" with ` +
+          `[${(placement.tags || []).join(", ")}]`,
+      );
+    } else {
+      console.warn(
+        `[collection] ${placement.status} for ${shopifyProductId} -> "${label}": ${placement.reason}`,
+      );
+    }
+  } catch (collectionError) {
+    // Belt to the braces — addProductToStoreCollection already swallows its
+    // own failures and returns a status.
+    console.error(
+      `[collection] Unexpected failure placing ${shopifyProductId}:`,
+      collectionError.message,
+    );
+  }
+}
+
 export async function createProduct(formData) {
+  let placeInStoreCollection = null; // set when there is a collection to place it in
   let createdShopifyProduct = false;
   let shopifyProductId = null;
   let shopifyVariantId = null;
@@ -199,47 +240,18 @@ export async function createProduct(formData) {
           createdShopifyProduct = true;
 
           // Place the product in the collection chosen during AI analysis, on
-          // the owner's own store. Wrapped so it can NEVER fail the upload: the
-          // product already exists on Shopify and in a moment will exist here,
-          // and a collection that didn't get set is a far smaller problem than
-          // an upload that errored. Every outcome is logged with the reason.
+          // the owner's own store. It can NEVER fail the upload: a collection
+          // that didn't get set is a far smaller problem than an upload that
+          // errored. Every outcome is logged with the reason.
+          //
+          // Speed: only PREPARED here and run once the product is saved and
+          // the store already sees the barcode screen (see `after` below), so
+          // the store no longer waits for these extra Shopify calls.
           const pickedCollection = sanitizeStoreCollection(storeCollection);
           if (pickedCollection) {
-            try {
-              const placement = await addProductToStoreCollection(
-                shopifyProductId,
-                pickedCollection.id,
-                storeConfig,
-              );
-              const label = placement.title || pickedCollection.title || pickedCollection.id;
-              if (placement.status === "added") {
-                console.log(
-                  `[collection] Added ${shopifyProductId} to "${label}"`,
-                );
-              } else if (placement.status === "tagged") {
-                // Equally a success, by the other mechanism: the collection
-                // fills itself from its rules, so the product was tagged to
-                // match instead of being written into the collection. Logged
-                // distinctly, and with the tags, because which mechanism ran is
-                // the only evidence that the live manual/rule-driven check is
-                // working.
-                console.log(
-                  `[collection] Tagged ${shopifyProductId} for "${label}" with ` +
-                    `[${(placement.tags || []).join(", ")}]`,
-                );
-              } else {
-                console.warn(
-                  `[collection] ${placement.status} for ${shopifyProductId} -> "${label}": ${placement.reason}`,
-                );
-              }
-            } catch (collectionError) {
-              // Belt to the braces — addProductToStoreCollection already
-              // swallows its own failures and returns a status.
-              console.error(
-                `[collection] Unexpected failure placing ${shopifyProductId}:`,
-                collectionError.message,
-              );
-            }
+            const productGid = shopifyProductId;
+            placeInStoreCollection = () =>
+              placeProductInStoreCollection(productGid, pickedCollection, storeConfig);
           } else if (storeConfig) {
             // Logged so a product missing from every collection on a connected
             // store can be traced to "nothing was picked" in the Vercel logs.
@@ -331,6 +343,17 @@ export async function createProduct(formData) {
     await User.findByIdAndUpdate(session.user.id, {
       $push: { products: newProduct._id },
     });
+
+    // The product is saved on both sides — now the collection placement can
+    // run after the response has gone out (outside a request, e.g. a script,
+    // `after` throws and it just runs here instead).
+    if (placeInStoreCollection) {
+      try {
+        after(placeInStoreCollection);
+      } catch {
+        await placeInStoreCollection();
+      }
+    }
 
     const link =
       process.env.NODE_ENV === "development"
