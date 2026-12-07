@@ -35,8 +35,26 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
 
   // Completed uploads, in the order they were added.
   const [images, setImages] = useState([]);
-  // How many photos are still uploading right now (drives spinners + disables).
-  const [uploadingCount, setUploadingCount] = useState(0);
+  // Photos still uploading, in pick order: { id, preview }. `preview` is a
+  // local copy of the picked file (blob: URL) so the photo shows in its tile
+  // the moment it's picked, while it uploads in the background. Never stored
+  // in redux or sent anywhere — only `images` (Cloudinary URLs) are.
+  const [pending, setPending] = useState([]);
+  // How many photos are still uploading right now (drives the disables).
+  // Was its own counter state; now simply the number of pending tiles.
+  const uploadingCount = pending.length;
+  // Local previews of photos uploaded in this visit, by Cloudinary publicId,
+  // so a finished tile keeps showing the same picture instead of blanking
+  // while the Cloudinary copy loads.
+  const [previews, setPreviews] = useState({});
+  const previewsRef = useRef(previews);
+  previewsRef.current = previews;
+  useEffect(
+    () => () => {
+      Object.values(previewsRef.current).forEach((url) => URL.revokeObjectURL(url));
+    },
+    [],
+  );
   // Index currently being removed, or null.
   const [deletingIndex, setDeletingIndex] = useState(null);
 
@@ -117,16 +135,58 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
     };
   };
 
-  const addFile = async (file) => {
-    setUploadingCount((c) => c + 1);
+  // A local preview of a picked file, or null if the browser can't make one
+  // (the tile then shows the "Uploading…" spinner as before).
+  const localPreview = (file) => {
     try {
-      const uploaded = await uploadOne(file);
-      setImages((prev) => [...prev, uploaded]);
-    } catch (error) {
-      toast.error(uploadErrorMessage(error));
-    } finally {
-      setUploadingCount((c) => c - 1);
+      return URL.createObjectURL(file);
+    } catch {
+      return null;
     }
+  };
+
+  // Uploads photos that were already put on screen as pending tiles, and
+  // moves each into `images` when it lands — in pick order: each waits for
+  // the ones before it. A failed photo is removed (with its own error) and
+  // doesn't hold up the rest.
+  const uploadPending = async (batch) => {
+    const uploads = batch.map(({ file }) => {
+      const upload = uploadOne(file);
+      // Handled in order below; this only stops a later photo that fails
+      // early from being reported as an unhandled error in the meantime.
+      upload.catch(() => {});
+      return upload;
+    });
+    for (let i = 0; i < batch.length; i++) {
+      const { id, preview } = batch[i];
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const uploaded = await uploads[i];
+        if (preview) setPreviews((prev) => ({ ...prev, [uploaded.publicId]: preview }));
+        setImages((prev) => [...prev, uploaded]);
+      } catch (error) {
+        if (preview) URL.revokeObjectURL(preview);
+        toast.error(uploadErrorMessage(error));
+      } finally {
+        setPending((prev) => prev.filter((p) => p.id !== id));
+      }
+    }
+  };
+
+  // Shows the photos right away, then uploads them in the background.
+  const startUploads = (files) => {
+    const batch = files.map((file) => ({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      preview: localPreview(file),
+      file,
+    }));
+    setPending((prev) => [...prev, ...batch.map(({ id, preview }) => ({ id, preview }))]);
+    return uploadPending(batch);
+  };
+
+  const addFile = async (file) => {
+    // Was: a spinner tile until the upload finished, then the photo.
+    await startUploads([file]);
   };
 
   // Crop a tile — new or long since landed, it's the same button and the
@@ -205,29 +265,10 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
       topRef.current.scrollIntoView({ behavior: "smooth" });
     }
 
-    // All photos upload at the same time, but are added to the grid in the
-    // order they were picked: each waits for the ones before it to land
-    // first. A failed photo is skipped (with its own error) and doesn't hold
-    // up the rest. Each lands uncropped — cropping is an option on the tile.
-    setUploadingCount((c) => c + filesToUse.length);
-    const uploads = filesToUse.map((file) => {
-      const upload = uploadOne(file);
-      // Handled in order below; this only stops a later photo that fails
-      // early from being reported as an unhandled error in the meantime.
-      upload.catch(() => {});
-      return upload;
-    });
-    for (const upload of uploads) {
-      try {
-        // eslint-disable-next-line no-await-in-loop
-        const uploaded = await upload;
-        setImages((prev) => [...prev, uploaded]);
-      } catch (error) {
-        toast.error(uploadErrorMessage(error));
-      } finally {
-        setUploadingCount((c) => c - 1);
-      }
-    }
+    // All photos show at once (from the device) and upload at the same time
+    // in the background, landing in the order they were picked. Each lands
+    // uncropped — cropping is an option on the tile. See startUploads.
+    await startUploads(filesToUse);
   };
 
   const handleRemove = async (index) => {
@@ -241,6 +282,10 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
         }`,
       );
       setImages((prev) => prev.filter((_, i) => i !== index));
+      if (previews[image.publicId]) {
+        URL.revokeObjectURL(previews[image.publicId]);
+        setPreviews(({ [image.publicId]: _gone, ...rest }) => rest);
+      }
       toast.success("Image deleted successfully!", {
         position: "top-right",
         autoClose: 2000,
@@ -560,7 +605,9 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
                 <MdCrop className="w-5 h-5" />
               </Button>
               <Image
-                src={image.url}
+                // The on-device copy when we still have it (same picture, no
+                // reload/flicker after the upload), otherwise Cloudinary's.
+                src={previews[image.publicId] || image.url}
                 alt={`Product photo ${index + 1}`}
                 width="300"
                 height="300"
@@ -571,14 +618,33 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
             </div>
           ))}
 
-          {/* One spinner tile per in-flight upload */}
-          {Array.from({ length: uploadingCount }).map((_, i) => (
+          {/* One tile per in-flight upload: the photo itself straight away
+              (from the device), with a small "Uploading…" label. Falls back
+              to the old spinner tile if there's no preview. */}
+          {pending.map(({ id, preview }) => (
             <div
-              key={`uploading-${i}`}
-              className="border rounded-lg p-2 bg-[#f1f3f1] flex flex-col items-center justify-center aspect-square"
+              key={id}
+              className="relative border rounded-lg p-2 bg-[#f1f3f1] flex flex-col items-center justify-center aspect-square"
             >
-              <Spinner size="sm" color="success" />
-              <p className="text-[1rem] text-gray-500 mt-2">Uploading…</p>
+              {preview ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={preview}
+                    alt="Photo being uploaded"
+                    className="rounded max-h-full w-auto object-contain"
+                  />
+                  <span className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-full bg-black/60 px-3 py-1 text-[1rem] text-white">
+                    <Spinner size="sm" color="white" />
+                    Uploading…
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Spinner size="sm" color="success" />
+                  <p className="text-[1rem] text-gray-500 mt-2">Uploading…</p>
+                </>
+              )}
             </div>
           ))}
 
