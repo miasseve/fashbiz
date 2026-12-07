@@ -30,6 +30,7 @@ import PointsModal from "./PointsModal";
 import GenerateBarcode from "../../product/[productId]/GenerateBarcode";
 import ProductFormFields from "./ProductFormFields";
 import { startAnalysis, onPhase, cancelAnalysis } from "./aiAnalysis";
+import AiScanLoader from "./AiScanLoader";
 import {
   useSaveText,
   SAVE_STEPS_SHOP,
@@ -66,6 +67,7 @@ const SecondStep = ({
   const consignorData = useSelector((state) => state.product.consignor);
   const [loading, setLoading] = useState(true);
   const [aiPhase, setAiPhase] = useState("starting");
+  const [aiStartedAt, setAiStartedAt] = useState(null); // for the loading screen's progress bar
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [productDetails, setProductDetails] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
@@ -238,6 +240,7 @@ const SecondStep = ({
           imagesFiltered.map((img) => img.url),
           user.id
         );
+        setAiStartedAt(run.startedAt);
         stopFollowing = onPhase(run, (phase) => {
           if (!cancelled) setAiPhase(phase);
         });
@@ -537,14 +540,15 @@ const SecondStep = ({
   return (
     <>
       {loading ? (
-        <div className="flex flex-col justify-center items-center h-screen">
-          <Spinner size="lg" color="success" label="AI is analyzing your product..." />
-          {/* Old fixed text, kept for reference:
-              "Extracting details, searching similar products, and normalizing..." */}
-          <p className="text-[12px] text-gray-500 mt-3" aria-live="polite">
-            {AI_PHASE_TEXT[aiPhase] || AI_PHASE_TEXT.starting}
-          </p>
-        </div>
+        // Was: a plain <Spinner label="AI is analyzing your product..." /> with
+        // the step text underneath (before that the fixed text "Extracting
+        // details, searching similar products, and normalizing...").
+        <AiScanLoader
+          images={Object.values(reduxImages || {}).filter(Boolean)}
+          phase={aiPhase}
+          phaseText={AI_PHASE_TEXT[aiPhase] || AI_PHASE_TEXT.starting}
+          startedAt={aiStartedAt}
+        />
       ) : (
         <div className="flex justify-center">
           <Card className="lg:w-[38%] md:w-[45%] w-[90%] m-auto mt-[50px] inline-block mb-10">

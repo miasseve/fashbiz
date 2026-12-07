@@ -13,6 +13,7 @@ import { toast } from "react-toastify";
 import Link from "next/link";
 import GenerateBarcode from "../../dashboard/product/[productId]/GenerateBarcode";
 import ProductFormFields from "@/app/dashboard/add-product/components/ProductFormFields";
+import AiScanLoader from "@/app/dashboard/add-product/components/AiScanLoader";
 import {
   useSaveText,
   SAVE_STEPS_NO_SHOP,
@@ -351,12 +352,12 @@ const TrySecondStep = ({ handleBackStep, handleAddMoreProducts }) => {
   return (
     <>
       {loading ? (
-        <div className="flex flex-col justify-center items-center h-screen">
-          <Spinner size="lg" color="success" label="AI is analyzing your product..." />
-          <p className="text-sm text-gray-500 mt-3">
-            Extracting details, detecting category, and normalizing...
-          </p>
-        </div>
+        // Was: a plain <Spinner label="AI is analyzing your product..." /> with
+        // "Extracting details, detecting category, and normalizing..." under it.
+        <AiScanLoader
+          images={Object.values(reduxImages || {}).filter(Boolean)}
+          phaseText="Reading your photos — brand, size, fabric and condition…"
+        />
       ) : (
         <div className="flex justify-center">
           <Card className="lg:w-[38%] md:w-[45%] w-[90%] m-auto mt-[50px] inline-block mb-10">
