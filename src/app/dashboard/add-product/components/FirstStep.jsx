@@ -9,7 +9,6 @@ import { useDispatch, useSelector } from "react-redux";
 import axios from "axios";
 import { setUploadedImagesOfProduct } from "@/features/productSlice";
 import { resizeImageFile } from "./resizeImage";
-import { addUploadBatch, addResize } from "./uploadTiming";
 import { startAnalysis } from "./aiAnalysis";
 import CropModal from "./CropModal";
 
@@ -91,9 +90,7 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
 
   // ── Upload one already-validated file ──
   const uploadOne = async (file) => {
-    const resizeStart = performance.now();
     const resized = await resizeImageFile(file);
-    addResize(performance.now() - resizeStart);
     const formData = new FormData();
     formData.append("file", resized);
     formData.append("isProfileImage", false);
@@ -137,9 +134,7 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
     const previous = images[targetIndex];
     setCropBusy(true);
     try {
-      const cropStart = performance.now();
       const uploaded = await uploadOne(croppedFile);
-      addUploadBatch(performance.now() - cropStart, 0); // a re-upload, not a new photo
       setImages((prev) =>
         prev.map((img, i) => (i === targetIndex ? uploaded : img)),
       );
@@ -207,8 +202,6 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
     // order they were picked: each waits for the ones before it to land
     // first. A failed photo is skipped (with its own error) and doesn't hold
     // up the rest. Each lands uncropped — cropping is an option on the tile.
-    // Timed as one batch (what the store actually waits for).
-    const batchStart = performance.now();
     setUploadingCount((c) => c + filesToUse.length);
     const uploads = filesToUse.map((file) => {
       const upload = uploadOne(file);
@@ -228,7 +221,6 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
         setUploadingCount((c) => c - 1);
       }
     }
-    addUploadBatch(performance.now() - batchStart, filesToUse.length);
   };
 
   const handleRemove = async (index) => {
@@ -396,9 +388,7 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
         const file = new File([blob], "camera-photo.jpeg", {
           type: "image/jpeg",
         });
-        const cameraStart = performance.now();
         await addFile(file);
-        addUploadBatch(performance.now() - cameraStart, 1);
       },
       "image/jpeg",
       0.9,

@@ -1,7 +1,6 @@
-import { NextResponse, after } from "next/server";
+import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { analyzeProductImages } from "@/lib/aiProductAnalysis";
-import { newTimingId, currentRegion, saveAiTiming, dotted } from "@/lib/aiTiming";
 
 /**
  * POST /api/ai/analyze-product
@@ -21,10 +20,6 @@ import { newTimingId, currentRegion, saveAiTiming, dotted } from "@/lib/aiTiming
  *        {"done":true,"status":500,"data":{"errorMessage":"...","_meta":{...}}}
  */
 export async function POST(req) {
-  const routeStart = Date.now();
-  // Joins the browser's timings (POST /api/ai/timing) to this run's row.
-  const timingId = newTimingId();
-
   // auth() is optional — demo/try mode works without a session.
   let session = null;
   try {
@@ -57,51 +52,15 @@ export async function POST(req) {
 
       const result = await analyzeProductImages(urls, storeId, { ownerUserId, onPhase });
 
-      const t = result._meta?.timings || {};
-      const routeMs = Date.now() - routeStart;
-      console.log(
-        `[ai-timing] ${session ? "dashboard" : "try"} region=${currentRegion()} images=${result._meta?.imagesAnalyzed} ` +
-          `route=${routeMs}ms vision=${t.visionMs}ms similar=${t.similarMs}ms refine=${t.refineMs}ms ` +
-          `collections=${t.collectionsMs}ms db=${t.dbMs}ms fabrics=${t.fabricsMs}ms`
-      );
-      after(() =>
-        saveAiTiming(timingId, {
-          source: session ? "dashboard" : "try",
-          region: currentRegion(),
-          userId: session?.user?.id || null,
-          ok: true,
-          images: result._meta?.imagesAnalyzed || urls.length,
-          refined: !!result._meta?.refinedWithExamples,
-          similarCount: result._meta?.similarExamplesUsed || 0,
-          lightPhotos: !!result._meta?.lightPhotos,
-          ...dotted("server", { ...t, routeMs }),
-        })
-      );
-
       return {
         status: 200,
-        data: {
-          message: "Product analyzed successfully",
-          ...result,
-          _meta: { ...result._meta, timingId: String(timingId) },
-        },
+        data: { message: "Product analyzed successfully", ...result },
       };
     } catch (error) {
       console.error("AI analyze-product error:", error);
-      after(() =>
-        saveAiTiming(timingId, {
-          source: session ? "dashboard" : "try",
-          region: currentRegion(),
-          userId: session?.user?.id || null,
-          ok: false,
-          error: String(error.message || error).slice(0, 300),
-          images: urls.length,
-          "server.routeMs": Date.now() - routeStart,
-        })
-      );
       return {
         status: error.status || 500,
-        data: { errorMessage: error.message, _meta: { timingId: String(timingId) } },
+        data: { errorMessage: error.message },
       };
     }
   };
@@ -118,8 +77,7 @@ export async function POST(req) {
         try {
           controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
         } catch {
-          // the browser went away (e.g. the store changed photos) — keep going
-          // so the timing row is still written
+          // the browser went away (e.g. the store changed photos)
         }
       };
       const { status, data } = await run((name) => send({ phase: name }));

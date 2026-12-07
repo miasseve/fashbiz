@@ -383,9 +383,9 @@ export async function analyzeProductImages(imageUrls, storeId, options = {}) {
   // Cap at 4 images to control API cost
   validatedUrls = validatedUrls.slice(0, 4);
 
-  // Per-step durations (ms), returned in _meta.timings and recorded by the
-  // calling route for the admin "AI Speed" page. Measurement only — no step
-  // below runs differently because of it.
+  // Per-step durations (ms), returned in _meta.timings (handy when debugging;
+  // no longer saved anywhere). Measurement only — no step below runs
+  // differently because of it.
   const timings = {};
   const analysisStart = Date.now();
   let stepStart = analysisStart;

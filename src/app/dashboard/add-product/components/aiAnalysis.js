@@ -49,7 +49,7 @@ async function readStream(response, onPhase) {
  * Starts (or reuses) the analysis for these photos.
  * Returns the run: `promise` resolves with the response body, or rejects with
  * an Error carrying `.response = { status, data }` like axios does, so the
- * caller's fallback code can read `error.response?.data?._meta?.timingId`.
+ * caller's error handling works the same for both.
  */
 export function startAnalysis(urls, storeId) {
   const key = keyFor(urls);
