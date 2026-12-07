@@ -9,6 +9,7 @@ import { useDispatch, useSelector } from "react-redux";
 import axios from "axios";
 import { setUploadedImagesOfProduct } from "@/features/productSlice";
 import { resizeImageFile } from "./resizeImage";
+import { uploadProductPhoto, prepareDirectUpload } from "./directUpload";
 import { startAnalysis } from "./aiAnalysis";
 import CropModal from "./CropModal";
 
@@ -88,25 +89,31 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
         error.message ||
         "Failed to upload image.";
 
+  // Fetch the upload permission while the store is still choosing photos, so
+  // even the first photo doesn't wait for it.
+  useEffect(() => {
+    prepareDirectUpload();
+  }, []);
+
   // ── Upload one already-validated file ──
+  // Straight to Cloudinary (see directUpload.js); falls back to /api/upload.
+  // Old version, kept for reference:
+  //   const formData = new FormData();
+  //   formData.append("file", resized);
+  //   formData.append("isProfileImage", false);
+  //   const response = await axios.post("/api/upload", formData, {
+  //     headers: { "Content-Type": "multipart/form-data" }, timeout: 60000 });
   const uploadOne = async (file) => {
     const resized = await resizeImageFile(file);
-    const formData = new FormData();
-    formData.append("file", resized);
-    formData.append("isProfileImage", false);
-
-    const response = await axios.post("/api/upload", formData, {
-      headers: { "Content-Type": "multipart/form-data" },
-      // Photos picked together upload side by side and share the connection,
-      // so each one is allowed longer than when they went one at a time.
-      timeout: 60000,
-    });
+    // Photos picked together upload side by side and share the connection,
+    // so each one is allowed longer than when they went one at a time.
+    const uploaded = await uploadProductPhoto(resized, { timeoutMs: 60000 });
 
     return {
-      url: response.data.url,
-      publicId: response.data.publicId,
-      originalUrl: response.data.url,
-      originalPublicId: response.data.publicId,
+      url: uploaded.url,
+      publicId: uploaded.publicId,
+      originalUrl: uploaded.url,
+      originalPublicId: uploaded.publicId,
     };
   };
 
