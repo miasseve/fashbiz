@@ -15,6 +15,10 @@ const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 export const DEFAULT_AI_MODEL = "gpt-4o-mini";
 export const AI_MODEL_CHOICES = ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1-nano", "gpt-4o"];
 
+// The second "polish" AI call runs only when the first answer's confidence is
+// below this (and similar listings were found). Was 0.85 until Dec 2026.
+export const REFINE_BELOW_CONFIDENCE = 0.7;
+
 // ── Required response schema for Structured Outputs ──
 //
 // Built fresh per request so the store's own collections can be injected as a
@@ -536,7 +540,12 @@ ${buildCollectionPromptBlock(collectionRefMap)}`,
   lap("similarMs");
 
   let finalAiResult = visionResult;
-  const needsRefinement = similarExamples.length > 0 && visionResult.confidence_score < 0.85;
+  // The polish pass is a second AI call (a few seconds). Only worth waiting
+  // for when the first answer is unsure. Was 0.85 — lowered for speed, so a
+  // reasonably confident answer goes straight to the form. Raise it back to
+  // 0.85 to polish more uploads again.
+  const needsRefinement =
+    similarExamples.length > 0 && visionResult.confidence_score < REFINE_BELOW_CONFIDENCE;
 
   // The refinement pass aligns WRITING STYLE against other approved listings.
   // Collection placement is a factual call about this garment, and another
