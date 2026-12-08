@@ -285,7 +285,13 @@ export async function getUser() {
     }
 
     await dbConnect();
-    const user = await User.findById(session.user.id);
+    // The whole record is sent to the browser below, so the secrets must never
+    // be loaded in the first place. Deliberately an EXCLUDE list, not a
+    // whitelist: every other field keeps arriving exactly as before, so no
+    // screen that reads this can break.
+    const user = await User.findById(session.user.id).select(
+      "-password -resetPasswordToken -resetPasswordExpires"
+    );
 
     if (!user) {
       return { status: 404, error: "User not found" };
@@ -410,7 +416,16 @@ export async function getAllStores() {
     }
 
     await dbConnect();
-    const stores = await User.find({ role: "store" });
+    // This list goes to any logged-in user's browser, so it must not carry
+    // each store's password hash or password-reset token. (The reset token is
+    // stored in plain text, so leaking it is enough to take over an account.)
+    //
+    // An EXCLUDE list on purpose: every field the store list already shows
+    // keeps arriving untouched. `products` is dropped too — it's an
+    // ever-growing array of product ids that nothing on this screen reads.
+    const stores = await User.find({ role: "store" }).select(
+      "-password -resetPasswordToken -resetPasswordExpires -products"
+    );
 
     return {
       status: 200,
