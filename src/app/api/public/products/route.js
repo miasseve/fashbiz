@@ -12,6 +12,9 @@ export async function OPTIONS() {
   return handlePreflight();
 }
 
+// See GET below. Far above today's catalogue; only a safety ceiling.
+const MAX_PUBLIC_PRODUCTS = 3000;
+
 // Discover's real product catalogue — everything a store has actually
 // listed (not archived, not stuck pending review). This is what Home /
 // Discover map / Finds browse; it replaced a hardcoded seed array on
@@ -44,7 +47,19 @@ export async function GET(req) {
       filter.userId = { $in: verifiedStores.map((s) => s._id) };
     }
 
-    const products = await Product.find(filter).sort({ createdAt: -1 }).limit(200);
+    // Was .limit(200): Discover loads this list once and builds store pages,
+    // the map, search and Home from it, so with the cap only the 200 newest
+    // products (≈ the last 8 stores filled) appeared and every earlier store
+    // looked empty. Now everything is returned (≈1 KB per product, ~0.5 MB for
+    // the ~490 products in Dec 2026). The ceiling only guards the 4.5 MB
+    // response limit of a server function (~4,000 products); reaching it is
+    // logged — the next step then is paging, not a lower cap.
+    const products = await Product.find(filter).sort({ createdAt: -1 }).limit(MAX_PUBLIC_PRODUCTS);
+    if (products.length >= MAX_PUBLIC_PRODUCTS) {
+      console.warn(
+        `[public/products] Hit the ${MAX_PUBLIC_PRODUCTS}-product ceiling${storeId ? ` for store ${storeId}` : ""} — older products are left out; time to add paging.`
+      );
+    }
     const reservations = await getActiveReservationsByProduct(products.map((p) => p._id));
 
     const out = products.map((p) => serializePublicProduct(p, reservations.get(String(p._id))));
