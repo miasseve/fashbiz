@@ -52,7 +52,7 @@ const StoreDetailPage = () => {
     try {
       const res = await startImpersonation(userId);
       if (res?.status === 200) {
-        window.location.href = "/dashboard";
+        window.location.href = "/dashboard/add-product";
       } else {
         toast.error(res?.error || "Could not log in as this store");
         setImpersonating(false);

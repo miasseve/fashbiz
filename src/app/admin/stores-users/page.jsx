@@ -83,7 +83,7 @@ const StoresUsersPage = () => {
     try {
       const res = await startImpersonation(user._id);
       if (res?.status === 200) {
-        window.location.href = "/dashboard"; // full nav so the new session loads everywhere
+        window.location.href = "/dashboard/add-product"; // store landing page; full nav so the new session loads everywhere
       } else {
         toast.error(res?.error || "Could not log in as this store");
         setImpersonatingId(null);
