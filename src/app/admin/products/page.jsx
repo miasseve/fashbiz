@@ -165,14 +165,23 @@ const AdminProductsPage = () => {
     let list = allProducts;
 
     // Search
+    // Also matches the store: its name, the owner's name and email. It used
+    // to match title/brand/category only, so searching a store's name (e.g.
+    // "Cph concept") found nothing even when that store had products.
     if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        (p) =>
-          p.title.toLowerCase().includes(q) ||
-          p.brand.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q),
-      );
+      const q = search.trim().toLowerCase();
+      const has = (value) => String(value || "").toLowerCase().includes(q);
+      list = list.filter((p) => {
+        const owner = p.userId || {};
+        return (
+          has(p.title) ||
+          has(p.brand) ||
+          has(p.category) ||
+          has(owner.storename) ||
+          has(`${owner.firstname || ""} ${owner.lastname || ""}`) ||
+          has(owner.email)
+        );
+      });
     }
 
     // Status
@@ -320,7 +329,7 @@ const AdminProductsPage = () => {
 
             <input
               type="text"
-              placeholder="Search products…"
+              placeholder="Search products or stores…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="
