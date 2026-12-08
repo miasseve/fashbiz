@@ -120,6 +120,60 @@ async function publishProductToOnlineStore(productId, storeConfig) {
   }
 }
 
+/* --- Brand as vendor + tag ------------------------------------------------
+ *
+ * Shopify's convention — and what a real resale store's own catalogue does —
+ * is that a product's VENDOR is its brand, and the brand is also a tag. Those
+ * two fields are what fill the brand collections and the storefront's "Brands"
+ * filter.
+ *
+ * This matters because brand collections (CHANEL, GUCCI, PRADA ...) are
+ * "automatic" collections: Shopify populates them from its own rules and
+ * REJECTS any attempt to add a product to one by hand. So the only way an
+ * uploaded Chanel blouse ever reaches the CHANEL collection is by carrying the
+ * brand on the product itself.
+ *
+ * We used to write the STORE's name into `vendor` and never tag the brand,
+ * which left Ree-uploaded products invisible to brand browsing. On one live
+ * store, 249 of 250 products carried their brand ("Gucci", "Stussy", ...) and
+ * the single Ree-created one carried the shop name with no tags at all — so it
+ * appeared under no brand collection and no brand filter.
+ *
+ * The store is still identifiable from the `store_label` metafield, which is
+ * written separately and is unaffected by this.
+ *
+ * Set BRAND_AS_VENDOR to false to return to the old store-name-first behaviour.
+ */
+const BRAND_AS_VENDOR = true;
+
+// Values the AI uses when it can't read a brand — never write these as a brand.
+const NOT_A_BRAND = /^(unbranded|unknown|no brand|none|n\/?a)$/i;
+
+/** The brand when it's a real one, otherwise "". */
+function realBrandName(brand) {
+  const name = typeof brand === "string" ? brand.trim() : "";
+  return !name || NOT_A_BRAND.test(name) ? "" : name;
+}
+
+/** A product's vendor: its brand, falling back to the store name. */
+function vendorFor(brand, storeName) {
+  const real = realBrandName(brand);
+  if (BRAND_AS_VENDOR && real) return real;
+  return storeName || real || "";
+}
+
+/** `tags` plus the brand, if real and not already there (case-insensitive). */
+function withBrandTag(tags, brand) {
+  const out = Array.isArray(tags) ? [...tags] : [];
+  const real = realBrandName(brand);
+  if (!BRAND_AS_VENDOR || !real) return out;
+  const already = out.some(
+    (t) => String(t).trim().toLowerCase() === real.toLowerCase()
+  );
+  if (!already) out.push(real);
+  return out;
+}
+
 // CREATE PRODUCT
 export async function createShopifyProduct(formData, storeConfig) {
   try {
@@ -236,7 +290,8 @@ export async function createShopifyProduct(formData, storeConfig) {
       });
     }
 
-    const formattedTags = Array.isArray(tags) ? [...tags] : [];
+    // Carries the brand as a tag so rule-driven brand collections pick it up.
+    const formattedTags = withBrandTag(tags, brand);
 
     // Add points-product tag for points-based products
     if (pointsValue != null) {
@@ -246,7 +301,7 @@ export async function createShopifyProduct(formData, storeConfig) {
     const productInput = {
       title: withSizeInTitle(title, sizesArray, storeConfig),
       descriptionHtml: description,
-      vendor: storeName || brand,
+      vendor: vendorFor(brand, storeName),
       productType: subcategory,
       status: "ACTIVE",
       productOptions: productOptions,
@@ -2375,14 +2430,28 @@ export async function updateShopifyProduct(productId, formData, storeConfig) {
               storeConfig
             ),
           }),
-          // Same rule as createShopifyProduct: the vendor is the store name,
-          // and the brand only when there is no store name.
-          ...((storeName || brand) && { vendor: storeName || brand }),
+          // Same rule as createShopifyProduct: the vendor is the brand, and
+          // the store name only when there's no real brand (see BRAND_AS_VENDOR).
+          ...(vendorFor(brand, storeName) && { vendor: vendorFor(brand, storeName) }),
           ...(subcategory && { productType: subcategory }),
           ...(description && { descriptionHtml: description }),
         },
       },
     });
+
+    // Keep the brand tag in step with the vendor above, so an edited product
+    // still reaches its brand collection. `tags` isn't part of the update
+    // input (that's what stops an edit stripping a product's tags), so this
+    // goes through the additive tagsAdd mutation instead. Best-effort: a
+    // failure here must not fail the edit.
+    const brandTag = realBrandName(brand);
+    if (BRAND_AS_VENDOR && brandTag) {
+      try {
+        await addProductTags(productId, [brandTag], storeConfig);
+      } catch (tagErr) {
+        console.error("[Shopify] Could not add brand tag:", tagErr.message);
+      }
+    }
 
     /* STEP 3: PREPARE DATA */
 
