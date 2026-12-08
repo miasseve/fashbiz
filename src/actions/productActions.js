@@ -1816,15 +1816,30 @@ export async function archiveProduct(userId) {
     return { status: 200, message: "No active products to archive" };
   }
 
+  // Backfill for very old products saved before `archived` existed. Most
+  // queries use `archived: { $ne: true }`, which treats "missing" and false
+  // alike, but the daily reminder matches `archived: false` exactly — so the
+  // field does need to be present.
+  //
+  // This used to sit INSIDE the loop below, i.e. a write across the WHOLE
+  // products collection once per product: a store with 300 items meant 300
+  // full passes over every product in the database. Run once, the result is
+  // identical.
+  await Product.updateMany(
+    { archived: { $exists: false } },
+    { $set: { archived: false } },
+  );
+
   const results = [];
 
-  // 2 Loop through each product and archive it in Wix + DB
+  // NOTE: this is the old Wix-era bulk path and it archives nothing today —
+  // the Wix call below is gone, so every product is skipped. Manual archiving
+  // (the real feature) is the admin button, which calls
+  // /api/admin/products/[productId]/archive instead. Left as-is on purpose:
+  // making this work would hide the products of every store whose
+  // subscription lapsed, which is a business decision, not a bug fix.
   for (const product of products) {
     try {
-      await Product.updateMany(
-        { archived: { $exists: false } },
-        { $set: { archived: false } },
-      );
       if (!product.wixProductId) {
         results.push({
           productId: product._id.toString(),

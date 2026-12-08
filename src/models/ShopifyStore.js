@@ -117,5 +117,10 @@ const ShopifyStoreSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// resolveStoreForUser() runs findOne({ userId }) on essentially every Shopify
+// operation — create, edit, mark sold, collection placement — so this one is
+// hit constantly. Only storeDomain was indexed before (via `unique`).
+ShopifyStoreSchema.index({ userId: 1 });
+
 export default mongoose.models.ShopifyStore ||
   mongoose.model("ShopifyStore", ShopifyStoreSchema);

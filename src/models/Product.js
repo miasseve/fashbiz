@@ -115,6 +115,16 @@ const productSchema = new mongoose.Schema({
 // nothing is changed or deleted). Safe to drop again at any time.
 productSchema.index({ userId: 1, createdAt: -1 });
 
+// Shopify webhooks fire for every order, product edit and inventory change on
+// a connected store, and each one looks the product up by its Shopify id.
+// Without these, every webhook scanned the whole products collection. Sparse,
+// because only products that have actually synced to Shopify carry these ids.
+productSchema.index({ shopifyProductId: 1 }, { sparse: true });
+productSchema.index({ shopifyInventoryItemId: 1 }, { sparse: true });
+
+// "This consignor's items, newest first" — the consignor's own product list.
+productSchema.index({ consignorEmail: 1, createdAt: -1 });
+
 const Product =
   mongoose.models.Product || mongoose.model("Product", productSchema);
 

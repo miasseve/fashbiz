@@ -9,6 +9,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 
+// How often the bell checks for new notifications.
+//
+// This was 5 seconds, which meant two requests every 5 seconds from every open
+// dashboard page, forever, including tabs left in the background — by far the
+// most frequent traffic in the app. 30 seconds is still well inside "feels
+// live" for a sold notification, and the poll now also runs the moment you
+// come back to the tab, so returning to a backgrounded dashboard is instant
+// rather than waiting out the interval.
+const POLL_MS = 30000;
+
 const NotificationBell = () => {
   const router = useRouter();
   const [unreadCount, setUnreadCount] = useState(0);
@@ -23,6 +33,13 @@ const NotificationBell = () => {
   // arrive AFTER that get the popup treatment.
   const seenIdsRef = useRef(null);
 
+  // `isOpen` is read by the poll but must not be a dependency of it: when it
+  // was, opening or closing the panel tore down and rebuilt the interval.
+  const isOpenRef = useRef(false);
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+
   const fetchUnreadCount = useCallback(async () => {
     try {
       const res = await fetch("/api/notifications/unread");
@@ -30,16 +47,17 @@ const NotificationBell = () => {
       const data = await res.json();
       const newCount = data.count || 0;
 
-      if (newCount > prevUnreadRef.current && isOpen) {
+      if (newCount > prevUnreadRef.current && isOpenRef.current) {
         fetchNotifications();
       }
 
       prevUnreadRef.current = newCount;
       setUnreadCount(newCount);
     } catch (err) {
-      // Silently fail — polling will retry in 5s
+      // Silently fail — the next poll retries
     }
-  }, [isOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Runs alongside the count poll, on the same interval, so a new
   // notification pops up on-screen no matter which dashboard page the
@@ -119,13 +137,27 @@ const NotificationBell = () => {
   };
 
   useEffect(() => {
-    fetchUnreadCount();
-    checkForNewNotifications();
-    const interval = setInterval(() => {
+    const poll = () => {
+      // Skip a tab nobody is looking at. A backgrounded dashboard used to keep
+      // waking the server twice every few seconds for a badge no one could see.
+      if (typeof document !== "undefined" && document.hidden) return;
       fetchUnreadCount();
       checkForNewNotifications();
-    }, 5000);
-    return () => clearInterval(interval);
+    };
+
+    poll();
+    const interval = setInterval(poll, POLL_MS);
+
+    // Coming back to the tab polls straight away instead of waiting.
+    const onVisibilityChange = () => {
+      if (!document.hidden) poll();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [fetchUnreadCount, checkForNewNotifications]);
 
   const fetchNotifications = async () => {

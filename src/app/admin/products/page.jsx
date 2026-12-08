@@ -3,7 +3,7 @@ import React, { useEffect, useState, useMemo, useRef } from "react";
 import Link from "next/link";
 import { Spinner } from "@heroui/react";
 import { toast } from "react-toastify";
-import { FaSearch, FaFilter, FaThLarge, FaList, FaEye, FaTrash, FaEdit, FaCheckDouble, FaShopify } from "react-icons/fa";
+import { FaSearch, FaFilter, FaThLarge, FaList, FaEye, FaTrash, FaEdit, FaCheckDouble, FaShopify, FaBoxOpen, FaUndo } from "react-icons/fa";
 import { MdClose } from "react-icons/md";
 import Pagination from "@/components/Pagination";
 
@@ -106,6 +106,39 @@ const AdminProductsPage = () => {
   // Delete
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Archive / Restore — a reversible way to take a product out of the app for
+  // a while. It only hides it from Home, Discover and the public product
+  // pages; the product is never deleted and Shopify is left untouched.
+  const [archivingId, setArchivingId] = useState(null);
+
+  const handleToggleArchive = async (product) => {
+    const next = !product.archived;
+    setArchivingId(product._id);
+    try {
+      const res = await fetch(`/api/admin/products/${product._id}/archive`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ archived: next }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not update the product");
+
+      // Update in place so the row re-renders without refetching the list.
+      setAllProducts((prev) =>
+        prev.map((p) => (p._id === product._id ? { ...p, archived: next } : p)),
+      );
+      toast.success(
+        next
+          ? "Archived — hidden from Home and Discover"
+          : "Restored — visible again",
+      );
+    } catch (err) {
+      toast.error(err.message || "Something went wrong");
+    } finally {
+      setArchivingId(null);
+    }
+  };
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -572,6 +605,28 @@ const AdminProductsPage = () => {
                       <FaEdit className="text-sm" />
                     </Link>
                     <button
+                      onClick={() => handleToggleArchive(product)}
+                      disabled={archivingId === product._id}
+                      title={
+                        product.archived
+                          ? "Restore — show in Home and Discover again"
+                          : "Archive — hide from Home and Discover (Shopify untouched)"
+                      }
+                      className={`inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors disabled:opacity-50 ${
+                        product.archived
+                          ? "text-green-600 hover:text-green-800 bg-green-50 hover:bg-green-100 border-green-200"
+                          : "text-gray-600 hover:text-gray-800 bg-gray-50 hover:bg-gray-100 border-gray-200"
+                      }`}
+                    >
+                      {archivingId === product._id ? (
+                        <Spinner size="sm" />
+                      ) : product.archived ? (
+                        <FaUndo className="text-sm" />
+                      ) : (
+                        <FaBoxOpen className="text-sm" />
+                      )}
+                    </button>
+                    <button
                       onClick={() => setDeleteTarget(product)}
                       title="Delete"
                       className="inline-flex items-center justify-center w-9 h-9 text-red-600 hover:text-red-800 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors"
@@ -715,6 +770,28 @@ const AdminProductsPage = () => {
                         >
                           <FaEdit className="text-md" />
                         </Link>
+                        <button
+                          onClick={() => handleToggleArchive(product)}
+                          disabled={archivingId === product._id}
+                          title={
+                            product.archived
+                              ? "Restore — show in Home and Discover again"
+                              : "Archive — hide from Home and Discover (Shopify untouched)"
+                          }
+                          className={`inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors disabled:opacity-50 ${
+                            product.archived
+                              ? "text-green-600 hover:text-green-800 bg-green-50 hover:bg-green-100 border-green-200"
+                              : "text-gray-600 hover:text-gray-800 bg-gray-50 hover:bg-gray-100 border-gray-200"
+                          }`}
+                        >
+                          {archivingId === product._id ? (
+                            <Spinner size="sm" />
+                          ) : product.archived ? (
+                            <FaUndo className="text-sm" />
+                          ) : (
+                            <FaBoxOpen className="text-sm" />
+                          )}
+                        </button>
                         <button
                           onClick={() => setDeleteTarget(product)}
                           title="Delete"

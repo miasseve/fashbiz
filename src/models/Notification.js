@@ -43,6 +43,15 @@ const NotificationSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+// The notification bell polls both of these from every dashboard page, so they
+// are two of the most-run queries in the app.
+//   - the bell's list: find({ userId }).sort({ createdAt: -1 })
+//   - the unread badge: countDocuments({ userId, isRead: false })
+// The single-field `userId` index alone still left the database sorting the
+// matches by date on every poll.
+NotificationSchema.index({ userId: 1, createdAt: -1 });
+NotificationSchema.index({ userId: 1, isRead: 1 });
+
 const Notification =
   mongoose.models.Notification ||
   mongoose.model("Notification", NotificationSchema);

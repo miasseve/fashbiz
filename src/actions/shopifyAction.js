@@ -174,6 +174,30 @@ function withBrandTag(tags, brand) {
   return out;
 }
 
+/* --- Fixed waits on the product write path -------------------------------
+ *
+ * Editing a product used to spend 4-8 seconds asleep: a string of fixed
+ * "wait for Shopify to catch up" pauses between the option updates, the
+ * refetch and the variant rebuild. Shopify's Admin GraphQL mutations are
+ * synchronous — when one returns with no userErrors the change is applied —
+ * and a wrong option value fails loudly on the next mutation rather than
+ * silently, so these were a defensive habit rather than a requirement.
+ *
+ * They're trimmed to a small settling margin instead of removed outright,
+ * since this path can't be exercised against Shopify from a build. Set
+ * FAST_PRODUCT_EDIT to false to restore the original timings exactly.
+ */
+const FAST_PRODUCT_EDIT = true;
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Whether this server instance has already registered the Shopify webhooks.
+// See the use site in createShopifyProduct for why it's once-per-instance.
+let webhooksRegistered = false;
+
+/** Waits `ms` normally, or the much shorter `fastMs` on the fast path. */
+const settle = (ms, fastMs = 0) => pause(FAST_PRODUCT_EDIT ? fastMs : ms);
+
 // CREATE PRODUCT
 export async function createShopifyProduct(formData, storeConfig) {
   try {
@@ -356,8 +380,9 @@ export async function createShopifyProduct(formData, storeConfig) {
     const productId = productCreate.product.id;
     const productHandle = productCreate.product.handle;
 
-    // Wait a moment for product to be fully created
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    // Legacy fixed wait for the product to become queryable. 0 on the fast
+    // path, where the variant query below retries instead.
+    await settle(500);
 
     // Get existing variants with all necessary fields
     const GET_EXISTING_VARIANTS = `
@@ -385,13 +410,19 @@ export async function createShopifyProduct(formData, storeConfig) {
       }
     `;
 
-    const existingRes = await client.post("", {
-      query: GET_EXISTING_VARIANTS,
-      variables: { id: productId },
-    });
-
-    const existingVariants =
-      existingRes.data?.data?.product?.variants?.edges || [];
+    // Ask straight away, and only pause if the default variant genuinely isn't
+    // there yet. Instant in the normal case, and more patient than a fixed
+    // 500ms on the rare occasion Shopify is slower than that.
+    let existingVariants = [];
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const existingRes = await client.post("", {
+        query: GET_EXISTING_VARIANTS,
+        variables: { id: productId },
+      });
+      existingVariants = existingRes.data?.data?.product?.variants?.edges || [];
+      if (existingVariants.length || !FAST_PRODUCT_EDIT) break;
+      await pause(250);
+    }
 
     // Capture first variant for REE product linking
     const firstVariantNode = existingVariants[0]?.node;
@@ -758,12 +789,21 @@ export async function createShopifyProduct(formData, storeConfig) {
     // handled by the storeCollection work (see CPH-CATEGORY-MAPPING.md §6.1),
     // not by inventing collections from tags.
 
-    // Ensure Shopify order webhook is registered (idempotent)
-    try {
-      const { registerShopifyWebhooks } = await import("./shopifyWebhookActions");
-      await registerShopifyWebhooks();
-    } catch (webhookErr) {
-      console.error("Failed to register Shopify webhook:", webhookErr.message);
+    // Ensure the Shopify order webhook is registered (idempotent).
+    //
+    // This ran on EVERY product create — two Shopify calls, one after another,
+    // always against the base store, re-registering webhooks that were already
+    // there. The result never differs within a server instance, so it now runs
+    // once per instance and the upload stops paying for it. A cold start or a
+    // redeploy registers again, which is what keeps it self-healing.
+    if (!webhooksRegistered) {
+      webhooksRegistered = true; // set first: a failure shouldn't retry per product
+      try {
+        const { registerShopifyWebhooks } = await import("./shopifyWebhookActions");
+        await registerShopifyWebhooks();
+      } catch (webhookErr) {
+        console.error("Failed to register Shopify webhook:", webhookErr.message);
+      }
     }
 
     // Publish product to the Online Store sales channel via REST API.
@@ -2530,7 +2570,7 @@ export async function updateShopifyProduct(productId, formData, storeConfig) {
         },
       });
       
-      await new Promise(r => setTimeout(r, 1000));
+      await settle(1000);
     }
 
     // Create or update Fabric option
@@ -2554,7 +2594,7 @@ export async function updateShopifyProduct(productId, formData, storeConfig) {
             },
           });
           
-          await new Promise(r => setTimeout(r, 1000));
+          await settle(1000);
         }
       } else {
         // Create Fabric option if it doesn't exist
@@ -2577,12 +2617,12 @@ export async function updateShopifyProduct(productId, formData, storeConfig) {
           },
         });
         
-        await new Promise(r => setTimeout(r, 1000));
+        await settle(1000);
       }
     }
 
     // Wait for all option updates to propagate
-    await new Promise(r => setTimeout(r, 2000));
+    await settle(2000, 300);
 
     /* STEP 5: REFETCH PRODUCT */
 
@@ -2618,7 +2658,7 @@ export async function updateShopifyProduct(productId, formData, storeConfig) {
         },
       });
 
-      await new Promise(r => setTimeout(r, 2000));
+      await settle(2000, 300);
     }
 
     /* STEP 7: CREATE ALL NEW VARIANTS */
@@ -2690,7 +2730,7 @@ export async function updateShopifyProduct(productId, formData, storeConfig) {
     }
 
     // Wait for variants to be created
-    await new Promise(r => setTimeout(r, 2000));
+    await settle(2000, 300);
 
     // Set inventory to 1 for each new variant (prevents inventory resetting to 0)
     let locationId = null;
