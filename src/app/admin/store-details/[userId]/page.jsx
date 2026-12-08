@@ -3,8 +3,9 @@ import React, { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Spinner } from "@heroui/react";
 import { toast } from "react-toastify";
-import { FaArrowLeft, FaInstagram, FaFacebook, FaGlobe, FaStore, FaShopify, FaEdit, FaTrash } from "react-icons/fa";
+import { FaArrowLeft, FaInstagram, FaFacebook, FaGlobe, FaStore, FaShopify, FaEdit, FaTrash, FaSignInAlt } from "react-icons/fa";
 import { MdCheckCircle, MdCancel, MdWarning, MdToggleOn, MdToggleOff } from "react-icons/md";
+import { startImpersonation } from "@/actions/impersonationActions";
 
 const LOCATION_EDIT_FIELDS = [
   { key: "storename", label: "Store Name" },
@@ -42,6 +43,25 @@ const StoreDetailPage = () => {
   const [savingLocation, setSavingLocation] = useState(false);
   const [locationError, setLocationError] = useState(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [impersonating, setImpersonating] = useState(false);
+
+  // Open this store's own dashboard (admin impersonation) to reproduce an
+  // issue they reported. No password involved; an Exit banner brings you back.
+  const handleImpersonate = async () => {
+    setImpersonating(true);
+    try {
+      const res = await startImpersonation(userId);
+      if (res?.status === 200) {
+        window.location.href = "/dashboard";
+      } else {
+        toast.error(res?.error || "Could not log in as this store");
+        setImpersonating(false);
+      }
+    } catch {
+      toast.error("Something went wrong");
+      setImpersonating(false);
+    }
+  };
 
   useEffect(() => {
     const fetchDetails = async () => {
@@ -239,6 +259,17 @@ const StoreDetailPage = () => {
           <FaArrowLeft /> Back
         </button>
         <h1 className="text-3xl font-bold text-gray-900">Store Details</h1>
+        {!user.email?.toLowerCase().endsWith("@ree-unclaimed.internal") && (
+          <button
+            onClick={handleImpersonate}
+            disabled={impersonating}
+            title="Log in as this store"
+            className="ml-auto inline-flex items-center gap-2 px-4 py-2 rounded-lg text-md font-semibold text-white bg-sky-600 hover:bg-sky-700 transition-colors disabled:opacity-50"
+          >
+            {impersonating ? <Spinner size="sm" color="white" /> : <FaSignInAlt />}
+            {impersonating ? "Opening…" : "Log in as store"}
+          </button>
+        )}
       </div>
 
       {/* Profile Card */}

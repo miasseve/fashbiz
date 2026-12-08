@@ -23,6 +23,7 @@ import { clearCart } from "@/features/cartSlice";
 import { usePathname } from "next/navigation";
 import ChatBot from "@/components/ChatBot";
 import NotificationBell from "@/components/NotificationBell";
+import ImpersonationBanner from "@/components/ImpersonationBanner";
 
 const DashboardContent = ({ children }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -179,6 +180,7 @@ ${
 const Layout = ({ children }) => {
   return (
     <SessionProvider>
+      <ImpersonationBanner />
       <DashboardContent>{children}</DashboardContent>
       <ChatBot />
     </SessionProvider>

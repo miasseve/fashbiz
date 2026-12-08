@@ -57,6 +57,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.points_mode=user.points_mode;
         token.subscriptionType=user.subscriptionType;
         token.hasWebstoreAccess = await computeHasWebstoreAccess(user.id, user.subscriptionType);
+        // Admin "Log in as store": present only while impersonating, so the
+        // dashboard can show the "Viewing as …" banner and the Exit button.
+        token.impersonatedBy = user.impersonatedBy || null;
+        token.impersonatorName = user.impersonatorName || null;
       }
 
       if (trigger === "update") {
@@ -92,6 +96,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.points_mode=token.points_mode;
         session.user.subscriptionType=token.subscriptionType;
         session.user.hasWebstoreAccess=token.hasWebstoreAccess;
+        session.user.impersonatedBy=token.impersonatedBy || null;
+        session.user.impersonatorName=token.impersonatorName || null;
       }
 
       return session;

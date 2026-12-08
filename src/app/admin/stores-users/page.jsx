@@ -4,8 +4,9 @@ import Link from "next/link";
 import { Spinner } from "@heroui/react";
 import { toast } from "react-toastify";
 import Papa from "papaparse";
-import { FaDownload, FaSearch, FaFilter, FaEye, FaEyeSlash, FaEdit, FaTrash, FaUpload, FaPlus, FaHistory, FaCheckCircle, FaMapMarkedAlt } from "react-icons/fa";
+import { FaDownload, FaSearch, FaFilter, FaEye, FaEyeSlash, FaEdit, FaTrash, FaUpload, FaPlus, FaHistory, FaCheckCircle, FaMapMarkedAlt, FaSignInAlt } from "react-icons/fa";
 import { MdClose } from "react-icons/md";
+import { startImpersonation } from "@/actions/impersonationActions";
 import "react-phone-number-input/style.css";
 import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
 
@@ -71,6 +72,27 @@ const StoresUsersPage = () => {
 
   // Quick-verify flow state
   const [verifyingId, setVerifyingId] = useState(null);
+
+  // "Log in as this store" (admin impersonation) — which row is switching.
+  const [impersonatingId, setImpersonatingId] = useState(null);
+
+  // Swaps this browser's session to the store so you see exactly what they
+  // see. No password is touched; a banner + "Exit to admin" brings you back.
+  const handleImpersonate = async (user) => {
+    setImpersonatingId(user._id);
+    try {
+      const res = await startImpersonation(user._id);
+      if (res?.status === 200) {
+        window.location.href = "/dashboard"; // full nav so the new session loads everywhere
+      } else {
+        toast.error(res?.error || "Could not log in as this store");
+        setImpersonatingId(null);
+      }
+    } catch {
+      toast.error("Something went wrong");
+      setImpersonatingId(null);
+    }
+  };
 
   // CSV bulk upload state
   const [showBulkUpload, setShowBulkUpload] = useState(false);
@@ -1165,6 +1187,23 @@ const StoresUsersPage = () => {
                             >
                               <FaEdit className="text-md" />
                             </Link>
+                            {/* Log in as this store — opens their dashboard so
+                                you can reproduce an issue. Hidden for unclaimed
+                                stores (no real login behind them yet). */}
+                            {!user.email?.toLowerCase().endsWith("@ree-unclaimed.internal") && (
+                              <button
+                                onClick={() => handleImpersonate(user)}
+                                disabled={impersonatingId === user._id}
+                                title="Log in as this store"
+                                className="inline-flex items-center justify-center w-9 h-9 text-sky-600 hover:text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors disabled:opacity-50"
+                              >
+                                {impersonatingId === user._id ? (
+                                  <Spinner size="sm" />
+                                ) : (
+                                  <FaSignInAlt className="text-md" />
+                                )}
+                              </button>
+                            )}
                             {user.isVerified === false && (
                               <button
                                 onClick={() => handleQuickVerify(user)}
