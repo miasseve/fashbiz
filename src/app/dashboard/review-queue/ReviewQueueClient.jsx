@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import axios from "axios";
 import { toast } from "react-toastify";
 import Image from "next/image";
+import Pagination from "@/components/Pagination";
 
 const ReviewQueueClient = () => {
   const router = useRouter();
@@ -162,29 +163,14 @@ const ReviewQueueClient = () => {
       </div>
 
       {/* Pagination */}
-      {pagination.totalPages > 1 && (
-        <div className="flex justify-center gap-2 mt-6">
-          <Button
-            size="sm"
-            variant="flat"
-            isDisabled={pagination.page <= 1}
-            onPress={() => fetchProducts(pagination.page - 1)}
-          >
-            Previous
-          </Button>
-          <span className="flex items-center text-sm text-gray-500">
-            Page {pagination.page} of {pagination.totalPages}
-          </span>
-          <Button
-            size="sm"
-            variant="flat"
-            isDisabled={pagination.page >= pagination.totalPages}
-            onPress={() => fetchProducts(pagination.page + 1)}
-          >
-            Next
-          </Button>
-        </div>
-      )}
+      {/* Shared bar (was Previous · Page X of Y · Next) */}
+      <Pagination
+        className="mt-6"
+        page={pagination.page}
+        totalPages={pagination.totalPages}
+        onChange={(p) => fetchProducts(p)}
+        accent="black"
+      />
     </div>
   );
 };

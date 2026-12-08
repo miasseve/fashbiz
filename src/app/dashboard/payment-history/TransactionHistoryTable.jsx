@@ -17,6 +17,7 @@ import {
   Button,
 } from "@heroui/react";
 import { FiExternalLink, FiEye } from "react-icons/fi";
+import Pagination from "@/components/Pagination";
 
 const ITEMS_PER_PAGE = 10;
 
@@ -146,22 +147,6 @@ const TransactionHistoryTable = ({ transactions }) => {
     if (!status) return "--";
     if (status === "available") return "Completed";
     return status.charAt(0).toUpperCase() + status.slice(1);
-  };
-
-  // Generate page numbers with ellipsis for large page counts
-  const getPageNumbers = () => {
-    if (totalPages <= 5) {
-      return Array.from({ length: totalPages }, (_, i) => i + 1);
-    }
-    const pages = [];
-    if (currentPage <= 3) {
-      pages.push(1, 2, 3, 4, "...", totalPages);
-    } else if (currentPage >= totalPages - 2) {
-      pages.push(1, "...", totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
-    } else {
-      pages.push(1, "...", currentPage - 1, currentPage, currentPage + 1, "...", totalPages);
-    }
-    return pages;
   };
 
   return (
@@ -347,42 +332,10 @@ const TransactionHistoryTable = ({ transactions }) => {
           </div>
         )}
 
-        {/* Pagination */}
+        {/* Pagination — shared bar */}
         {totalPages > 1 && (
-          <div className="flex flex-wrap items-center justify-center gap-2 px-5 py-4 border-t border-gray-100">
-            <button
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="px-3 sm:px-4 py-2 rounded-lg text-[12px] font-semibold border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              Previous
-            </button>
-            {getPageNumbers().map((page, idx) =>
-              page === "..." ? (
-                <span key={`ellipsis-${idx}`} className="px-2 text-gray-400">
-                  ...
-                </span>
-              ) : (
-                <button
-                  key={page}
-                  onClick={() => setCurrentPage(page)}
-                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg text-[12px] font-semibold transition-colors ${
-                    currentPage === page
-                      ? "bg-black text-white"
-                      : "border border-gray-200 text-gray-600 hover:bg-gray-50"
-                  }`}
-                >
-                  {page}
-                </button>
-              )
-            )}
-            <button
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="px-3 sm:px-4 py-2 rounded-lg text-[12px] font-semibold border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              Next
-            </button>
+          <div className="px-5 py-4 border-t border-gray-100">
+            <Pagination page={currentPage} totalPages={totalPages} onChange={setCurrentPage} accent="black" />
           </div>
         )}
       </div>

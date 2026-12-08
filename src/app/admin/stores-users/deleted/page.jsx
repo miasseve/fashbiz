@@ -5,23 +5,8 @@ import { Spinner } from "@heroui/react";
 import { toast } from "react-toastify";
 import { FaUndo, FaArrowLeft, FaSearch } from "react-icons/fa";
 
-// Same windowed pagination as Stores & Users — first/last + a few around
-// the current page, not one button per page.
-function getPaginationItems(current, total) {
-  const items = [];
-  const addPage = (p) => items.push(p);
-  const addEllipsis = () => {
-    if (items[items.length - 1] !== "…") items.push("…");
-  };
-  for (let p = 1; p <= total; p++) {
-    if (p === 1 || p === total || (p >= current - 1 && p <= current + 1)) {
-      addPage(p);
-    } else {
-      addEllipsis();
-    }
-  }
-  return items;
-}
+// Page numbers: the shared bar in src/components/Pagination.jsx.
+import Pagination from "@/components/Pagination";
 
 const DeletedStoresPage = () => {
   const [backups, setBackups] = useState([]);
@@ -269,43 +254,7 @@ const DeletedStoresPage = () => {
         )}
       </div>
 
-      {totalPages > 1 && (
-        <div className="flex items-center justify-center gap-2 flex-wrap">
-          <button
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
-            className="px-4 py-2 rounded-lg text-[14px] font-semibold border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            Previous
-          </button>
-          {getPaginationItems(currentPage, totalPages).map((item, i) =>
-            item === "…" ? (
-              <span key={`ellipsis-${i}`} className="px-1 text-gray-400 text-[14px]">
-                …
-              </span>
-            ) : (
-              <button
-                key={item}
-                onClick={() => setCurrentPage(item)}
-                className={`w-9 h-9 rounded-lg text-[14px] font-semibold transition-colors ${
-                  currentPage === item
-                    ? "bg-indigo-600 text-white"
-                    : "border border-gray-200 text-gray-600 hover:bg-gray-50"
-                }`}
-              >
-                {item}
-              </button>
-            ),
-          )}
-          <button
-            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            disabled={currentPage === totalPages}
-            className="px-4 py-2 rounded-lg text-[14px] font-semibold border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            Next
-          </button>
-        </div>
-      )}
+      <Pagination page={currentPage} totalPages={totalPages} onChange={setCurrentPage} />
 
       {/* Restore confirmation modal */}
       {restoreTarget && (
