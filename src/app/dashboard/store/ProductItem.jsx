@@ -6,6 +6,9 @@ import { SiBookmyshow } from "react-icons/si";
 import { Card, Button, Checkbox } from "@heroui/react";
 import { CheckCircle, InstagramIcon } from "lucide-react";
 import { ArrowRight } from "lucide-react";
+// Photos are stored at up to 1600px but shown here in a ~250px box — ask
+// Cloudinary for a card-sized copy instead of downloading the original.
+import { thumbUrl, THUMB } from "@/lib/photoThumb";
 
 const ProductItem = ({
   product,
@@ -117,8 +120,9 @@ const ProductItem = ({
                 {product.images.length > 0 && (
                   <div className="overflow-hidden rounded-lg w-full">
                     <img
-                      src={product.images[0].url}
+                      src={thumbUrl(product.images[0].url, THUMB.card)}
                       alt={product.title}
+                      loading="lazy"
                       className="rounded-lg w-full h-[250px] mx-auto object-contain mb-4 transition-transform duration-300 ease-in-out group-hover:scale-110"
                     />
                   </div>
@@ -128,8 +132,9 @@ const ProductItem = ({
               product.images.length > 0 && (
                 <div className="overflow-hidden rounded-lg">
                   <img
-                    src={product.images[0].url}
+                    src={thumbUrl(product.images[0].url, THUMB.card)}
                     alt={product.title}
+                    loading="lazy"
                     className="rounded-lg w-full lg:h-[250px] mx-auto object-cover mb-4 rounded-lg transition-transform duration-300 ease-in-out group-hover:scale-110"
                   />
                 </div>
@@ -244,8 +249,9 @@ const ProductItem = ({
               {product.images.length > 0 && (
                 <div className="overflow-hidden rounded-lg">
                   <img
-                    src={product.images[0].url}
+                    src={thumbUrl(product.images[0].url, THUMB.card)}
                     alt={product.title}
+                    loading="lazy"
                     className="w-[15rem] h-[15rem] rounded-lg me-[2rem] object-cover transition-transform duration-300 ease-in-out group-hover:scale-110"
                   />
                 </div>
@@ -255,8 +261,9 @@ const ProductItem = ({
             product.images.length > 0 && (
               <div className="overflow-hidden rounded-lg">
                 <img
-                  src={product.images[0].url}
+                  src={thumbUrl(product.images[0].url, THUMB.card)}
                   alt={product.title}
+                  loading="lazy"
                   className="w-[15rem] h-[15rem] rounded-lg me-[2rem] object-cover transition-transform duration-300 ease-in-out group-hover:scale-110"
                 />
               </div>

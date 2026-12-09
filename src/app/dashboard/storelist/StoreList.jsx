@@ -1,5 +1,6 @@
 import React from "react";
 import { State } from "country-state-city";
+import { thumbUrl, THUMB } from "@/lib/photoThumb";
 
 const StoreList = ({ stores }) => {
   return (
@@ -24,8 +25,9 @@ const StoreList = ({ stores }) => {
               >
                 <div className="w-[130px] h-[130px] flex-shrink-0">
                   <img
-                    src={store.profileImage?.url || `/images/default.jpg`}
+                    src={thumbUrl(store.profileImage?.url, THUMB.row) || `/images/default.jpg`}
                     alt={`${store.storename} Profile`}
+                    loading="lazy"
                     className="w-full h-full rounded-full object-cover border"
                   />
                 </div>

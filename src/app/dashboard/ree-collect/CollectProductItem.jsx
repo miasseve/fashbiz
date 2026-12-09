@@ -7,6 +7,7 @@ import { deleteProductById } from "@/actions/productActions";
 import { Dot } from "lucide-react";
 import { toast } from "react-toastify";
 import { FaEye } from "react-icons/fa";
+import { thumbUrl, THUMB } from "@/lib/photoThumb";
 
 const CollectProductItem = ({ product, isGrid, userRole }) => {
   const router = useRouter();
@@ -44,8 +45,9 @@ const CollectProductItem = ({ product, isGrid, userRole }) => {
             {product.images.length > 0 && (
               <div className="overflow-hidden rounded-lg">
                 <img
-                  src={product.images[0].url}
+                  src={thumbUrl(product.images[0].url, THUMB.card)}
                   alt={product.title}
+                  loading="lazy"
                   className="w-full lg:h-[250px] mx-auto object-contain mb-4 rounded-lg 
                     transition-transform duration-300 ease-in-out group-hover:scale-110"
                 />
@@ -123,8 +125,9 @@ const CollectProductItem = ({ product, isGrid, userRole }) => {
           {product.images.length > 0 && (
             <div className="overflow-hidden rounded-lg">
               <img
-                src={product.images[0].url}
+                src={thumbUrl(product.images[0].url, THUMB.card)}
                 alt={product.title}
+                loading="lazy"
                 className="w-[15rem] h-[15rem] rounded-lg sm:me-[2rem] me-[1rem] object-contain
         transition-transform duration-300 ease-in-out group-hover:scale-110"
               />

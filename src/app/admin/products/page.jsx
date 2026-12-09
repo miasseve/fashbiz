@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 import { FaSearch, FaFilter, FaThLarge, FaList, FaEye, FaTrash, FaEdit, FaCheckDouble, FaShopify, FaBoxOpen, FaUndo } from "react-icons/fa";
 import { MdClose } from "react-icons/md";
 import Pagination from "@/components/Pagination";
+import { thumbUrl, THUMB } from "@/lib/photoThumb";
 
 const STATUS_OPTIONS = [
   { value: "", label: "All Products" },
@@ -538,8 +539,9 @@ const AdminProductsPage = () => {
                 <div className="aspect-square bg-gray-100 relative">
                   {product.images && product.images.length > 0 ? (
                     <img
-                      src={product.images[0].url}
+                      src={thumbUrl(product.images[0].url, THUMB.card)}
                       alt={product.title}
+                      loading="lazy"
                       className="w-full h-full object-cover"
                     />
                   ) : (
@@ -689,8 +691,9 @@ const AdminProductsPage = () => {
                         <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-gray-100 overflow-hidden shrink-0">
                           {product.images && product.images.length > 0 ? (
                             <img
-                              src={product.images[0].url}
+                              src={thumbUrl(product.images[0].url, THUMB.row)}
                               alt={product.title}
+                              loading="lazy"
                               className="w-full h-full object-cover"
                             />
                           ) : (

@@ -2,6 +2,9 @@
 
 import { Carousel } from "react-responsive-carousel";
 import "react-responsive-carousel/lib/styles/carousel.min.css";
+// Public product page: the carousel renders every image at once, so without
+// this it downloads every original at full size on first paint.
+import { thumbUrl, THUMB } from "@/lib/photoThumb";
 
 const ImageCarousel = ({ images }) => {
   return (
@@ -16,7 +19,7 @@ const ImageCarousel = ({ images }) => {
         {images.map((image, index) => (
           <div key={index} className="w-full h-[510px]">
             <img
-              src={image.url}
+              src={thumbUrl(image.url, THUMB.detail)}
               className="object-contain w-full h-full"
               alt={`Product image ${index + 1}`}
             />

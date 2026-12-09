@@ -10,6 +10,7 @@ import { ArrowLeft } from "lucide-react";
 import { getProductfromCart } from "@/actions/productActions";
 import { removeProductfromCart } from "@/actions/productActions";
 import { demomodeexits } from "@/actions/accountAction";
+import { thumbUrl, THUMB } from "@/lib/photoThumb";
 
 const CartItems = ({ storeUser }) => {
   const products = useSelector((state) => state.cart.products);
@@ -175,8 +176,9 @@ const CartItems = ({ storeUser }) => {
                       >
                         <div className="flex-shrink-0 mr-4 flex items-center w-[50%] sm:w-[30%]">
                           <img
-                            src={product.images[0].url}
+                            src={thumbUrl(product.images[0].url, THUMB.row)}
                             alt={product.title}
+                            loading="lazy"
                             className="w-[40px] sm:w-[70px] h-[40px] sm:h-[70px] rounded-md"
                           />
                           <h3 className="text-[1.5rem] mb-2 ml-4">

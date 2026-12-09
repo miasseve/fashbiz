@@ -7,6 +7,7 @@ import { FaArrowLeft, FaTrash, FaStore, FaEdit, FaCheckCircle } from "react-icon
 import { CATEGORIES, SUBCATEGORIES } from "@/lib/taxonomy";
 import ColorPicker from "@/components/ColorPicker";
 import { nameToHex, nearestColorName } from "@/lib/colorNaming";
+import { thumbUrl, THUMB } from "@/lib/photoThumb";
 
 // Full address shown alongside every store name in the reassign picker —
 // two stores can share a name (or a very similar one), and only the address
@@ -253,7 +254,10 @@ const AdminProductDetailPage = () => {
           {product.images && product.images.length > 0 ? (
             <div className="space-y-2">
               <img
-                src={product.images[activeImageIndex]?.url || product.images[0].url}
+                src={thumbUrl(
+                  product.images[activeImageIndex]?.url || product.images[0].url,
+                  THUMB.detail,
+                )}
                 alt={product.title}
                 className="w-full aspect-square object-cover rounded-xl border border-gray-200"
               />
@@ -270,7 +274,12 @@ const AdminProductDetailPage = () => {
                           : "border-gray-200 hover:border-gray-300"
                       }`}
                     >
-                      <img src={img.url} alt="" className="w-full h-full object-cover" />
+                      <img
+                        src={thumbUrl(img.url, THUMB.row)}
+                        alt=""
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
                     </button>
                   ))}
                 </div>
