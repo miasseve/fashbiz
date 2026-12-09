@@ -1031,9 +1031,20 @@ export async function getUserProducts() {
         userId: session.user.id,
         sold: false,
         collect: { $ne: true },
-      }).sort({
-        createdAt: -1,
-      });
+      })
+        // Only the fields My Store actually renders — verified against
+        // ProductItem.jsx and ProductList.jsx. The whole document used to be
+        // serialised into the page for every product a store owns.
+        //
+        // NOT paginated on purpose: the Unlink / Delete / Instagram buttons act
+        // on the WHOLE list at once ("{products.length} products selected"), so
+        // sending one page would silently make "delete all" mean "delete the 24
+        // on screen". The list is paged for RENDERING only, in ProductList.
+        .select(
+          "title price priceApprox pointsValue description images hasInstagramPost wixProductId consignorAccount createdAt",
+        )
+        .sort({ createdAt: -1 })
+        .lean();
     } else {
       const userbrand = await User.findById(session.user.id).select(
         "brandname",
@@ -1041,9 +1052,12 @@ export async function getUserProducts() {
       userProducts = await Product.find({
         brand: userbrand.brandname,
         collect: { $eq: true },
-      }).sort({
-        createdAt: -1,
-      });
+      })
+        .select(
+          "title price priceApprox pointsValue description images hasInstagramPost wixProductId consignorAccount createdAt",
+        )
+        .sort({ createdAt: -1 })
+        .lean();
     }
     return { status: 200, products: JSON.stringify(userProducts) }; // Return the user's products
   } catch (error) {

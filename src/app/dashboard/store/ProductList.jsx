@@ -13,11 +13,22 @@ import {
 } from "@/actions/productActions";
 import Swal from "sweetalert2";
 import { toast } from "react-toastify";
+import Pagination from "@/components/Pagination";
+
+// How many cards are drawn at once. A store with several hundred items used to
+// build every card up front, which is what made this page slow to open and
+// sluggish to scroll — not the data itself.
+//
+// This pages the RENDERING only; `products` still holds the full list, because
+// the Unlink / Delete / Instagram buttons act on all of them at once. Paging
+// the data instead would quietly turn "delete all" into "delete this page".
+const PER_PAGE = 24;
 
 const ProductList = ({ products, instagramPending, subscriptionType }) => {
   const canPostIG = canPostToInstagram(subscriptionType);
   const hasPostInProgress = instagramPending?.hasPending || false;
   const [isGrid, setIsGrid] = useState(true);
+  const [page, setPage] = useState(1);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedProducts, setSelectedProducts] = useState(new Set());
 
@@ -254,6 +265,15 @@ const ProductList = ({ products, instagramPending, subscriptionType }) => {
   };
 
   // Count products that can be selected (have wixProductId)
+  // Rendering window. Every count, selection and bulk action below still uses
+  // the full `products` list — only what's drawn is limited.
+  const totalPages = Math.max(1, Math.ceil(products.length / PER_PAGE));
+  const currentPage = Math.min(page, totalPages);
+  const visibleProducts = products.slice(
+    (currentPage - 1) * PER_PAGE,
+    currentPage * PER_PAGE,
+  );
+
   const selectableProducts = products.filter(
     (p) => p.wixProductId && p.wixProductId !== "",
   );
@@ -477,7 +497,7 @@ const ProductList = ({ products, instagramPending, subscriptionType }) => {
             : ""
         }`}
       >
-        {products.map((product) => (
+        {visibleProducts.map((product) => (
           <ProductItem
             key={product._id}
             product={product}
@@ -495,6 +515,17 @@ const ProductList = ({ products, instagramPending, subscriptionType }) => {
           />
         ))}
       </div>
+
+      <Pagination
+        className="mt-6 pb-6"
+        page={currentPage}
+        totalPages={totalPages}
+        onChange={(next) => {
+          setPage(next);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+        accent="black"
+      />
     </div>
   );
 };
