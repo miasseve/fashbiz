@@ -10,7 +10,8 @@ import ConsignorSelect from "./components/ConsignorSelect";
 import ProgressBar from "./components/ProgressBar";
 import { enableDemoMode } from "@/actions/accountAction";
 import { useRouter } from "next/navigation";
-const Main = ({
+import PersistedState from "@/components/PersistedState";
+const MainContent = ({
   user,
   productCount,
   stripeResponse,
@@ -271,5 +272,18 @@ const Main = ({
     </div>
   );
 };
+
+/**
+ * The add-product wizard remembers which step you were on and the consignor
+ * you picked, both in persisted Redux state — so it waits for redux-persist
+ * before rendering, which is what the whole app used to do (see
+ * components/PersistedState.jsx). The dashboard shell around it now renders
+ * straight away instead of waiting too.
+ */
+const Main = (props) => (
+  <PersistedState>
+    <MainContent {...props} />
+  </PersistedState>
+);
 
 export default Main;

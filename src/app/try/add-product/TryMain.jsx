@@ -6,8 +6,9 @@ import ProgressBar from "@/app/dashboard/add-product/components/ProgressBar";
 import { setCurrentStep } from "@/features/productSlice";
 import { useSelector, useDispatch } from "react-redux";
 import Link from "next/link";
+import PersistedState from "@/components/PersistedState";
 
-const TryMain = () => {
+const TryMainContent = () => {
   const dispatch = useDispatch();
   const currentStep = useSelector((state) => state.product.currentStep);
 
@@ -78,5 +79,12 @@ const TryMain = () => {
     </div>
   );
 };
+
+// Same reason as the dashboard wizard: this one reads the persisted step too.
+const TryMain = () => (
+  <PersistedState>
+    <TryMainContent />
+  </PersistedState>
+);
 
 export default TryMain;
