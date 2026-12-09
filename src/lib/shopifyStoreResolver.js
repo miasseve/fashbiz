@@ -158,6 +158,17 @@ export async function resolveStoreForUser(userId) {
         `[shopifyStoreResolver] No usable access token for ${store.storeDomain} — blocking, not falling back to the base store`,
         tokenError.message
       );
+
+      // Record it on the row so the admin Shopify-connections screen shows the
+      // store as broken. Without this the only trace is a console line nobody
+      // is watching — and if REFERRAL_SECRET_KEY is ever rotated without
+      // re-encrypting the stored tokens, EVERY connected store silently stops
+      // working with no user-visible symptom. Best-effort; never throws.
+      ShopifyStore.updateOne(
+        { _id: store._id },
+        { $set: { lastConnectionError: `token unusable: ${tokenError.message}` } }
+      ).catch(() => {});
+
       return unavailableConfig(store, tokenError.message);
     }
 
@@ -201,5 +212,17 @@ export async function resolveStoreForUser(userId) {
  */
 export async function resolveStoreConfigForUser(userId) {
   const resolved = await resolveStoreForUser(userId);
-  return resolved?.source === "oauth" ? resolved : undefined;
+  if (resolved?.source === "oauth") return resolved;
+
+  // A connected-but-unusable store must NOT quietly become `undefined`, because
+  // `undefined` means "use the shared base store" to every helper below. That
+  // turned a broken token into this owner's products being created, edited and
+  // DELETED on Ree's own shop, with only a console line to show for it
+  // (SECURITY-ISSUES.md #2). Passing the marker through lets
+  // buildShopifyClient refuse the call instead. Every helper already wraps that
+  // call in its own try/catch, so the Shopify step is skipped and logged rather
+  // than the whole request failing.
+  if (resolved?.source === "oauth-unavailable") return resolved;
+
+  return undefined;
 }

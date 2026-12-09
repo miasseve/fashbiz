@@ -34,21 +34,25 @@ export async function POST(req) {
   } catch {
     return NextResponse.json({ errorMessage: "Invalid request body" }, { status: 400 });
   }
-  const { imageUrl, imageUrls, storeId, stream } = body || {};
+  // NOTE: `storeId` is deliberately NOT read from the body. It used to be, and
+  // nothing checked it belonged to the caller, so passing another store's id
+  // used that competitor's approved listings as the style reference for your
+  // own (SECURITY-ISSUES.md #1). It is taken from the session below instead.
+  const { imageUrl, imageUrls, stream } = body || {};
   const urls = Array.isArray(imageUrls) && imageUrls.length > 0 ? imageUrls : imageUrl ? [imageUrl] : [];
 
   // Runs the analysis and returns { status, data } — the same body either way.
   const run = async (onPhase) => {
     try {
-      // `storeId` comes from the request body and is caller-controlled, so it is
-      // NOT usable for reading a store's own data (SECURITY-ISSUES.md #1). It
-      // keeps its existing meaning here — it drives the similarity search, and
-      // changing that is a separate fix.
+      // Both the similarity search and the store-collection lookup are keyed
+      // off the SESSION user, never off anything the caller sent.
       //
-      // The owner for the store-collection lookup is taken from the SESSION
-      // only. No session -> no collections -> storeCollection: null, which is
-      // exactly how guest and try-free uploads already behave.
+      // No behaviour change for real users: the dashboard already sent its own
+      // session id (SecondStep.jsx -> `storeId: user.id`), and the try-free
+      // flow sends no storeId at all. A missing id means "no store-specific
+      // similarity search", which is exactly how guest uploads already behave.
       const ownerUserId = session?.user?.id;
+      const storeId = ownerUserId;
 
       const result = await analyzeProductImages(urls, storeId, { ownerUserId, onPhase });
 

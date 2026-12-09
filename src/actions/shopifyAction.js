@@ -43,6 +43,22 @@ function buildShopifyClient(storeConfig) {
     };
   }
 
+  // This owner HAS their own Shopify connected, but it can't be used right now
+  // (token won't decrypt or renew, app removed, connection disabled). Refuse,
+  // rather than let the call fall through to the shared base store: a silent
+  // fallback would create, edit or DELETE this store's products on Ree's own
+  // shop. Every caller wraps this in its own try/catch, so the Shopify step is
+  // skipped and logged instead of the request failing. See SECURITY-ISSUES.md.
+  if (storeConfig.source === "oauth-unavailable") {
+    const error = new Error(
+      `Shopify connection unavailable for ${storeConfig.storeDomain}: ${
+        storeConfig.reason || "unknown reason"
+      }`
+    );
+    error.code = "SHOPIFY_STORE_UNAVAILABLE";
+    throw error;
+  }
+
   const {
     storeDomain,
     accessToken,
