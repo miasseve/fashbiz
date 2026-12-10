@@ -3,6 +3,7 @@ import { requireSession } from "./authRoutes.js";
 import { fail, failUpstream, hasUnknownKeys, jsonBody } from "./errors.js";
 import { httpsUrl, isObject, normalizeProduct, normalizeStore, num, productFrom, str } from "./normalize.js";
 import { createRateLimiter } from "./rateLimit.js";
+import { STOREFRONT_UPLOAD_ENABLED } from "./storefronts.js";
 import { ID_PATTERN } from "./upstream.js";
 const RESERVATION_STATES = new Set(["RESERVED", "CONFIRMED", "COLLECTED", "EXPIRED", "CANCELLED"]);
 export function normalizeSaves(body) {
@@ -480,7 +481,10 @@ export function registerMemberRoutes(app, config, sessions, upstream, storefront
         const storeId = c.req.param("storeId");
         if (!ID_PATTERN.test(storeId))
             return fail(c, 404, "not_found");
-        if (!config.supabaseUrl || !config.supabaseServiceRoleKey)
+        // Same refusal as an unconfigured Supabase, so the app sees no change
+        // when the key is added: uploading is enabled on its own, not as a
+        // side effect of fixing the photos. See STOREFRONT_UPLOAD_ENABLED.
+        if (!STOREFRONT_UPLOAD_ENABLED || !config.supabaseUrl || !config.supabaseServiceRoleKey)
             return fail(c, 503, "upstream_not_configured");
         const body = await jsonBody(c);
         if (!body || hasUnknownKeys(body, ["photo"]))

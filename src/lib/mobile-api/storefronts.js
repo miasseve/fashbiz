@@ -1,3 +1,18 @@
+/**
+ * Storefront photo UPLOAD from the mobile app. Reading photos is unaffected
+ * and always on.
+ *
+ * Why this exists: reads and writes share one Supabase key, so setting
+ * SUPABASE_* to fix the app's grey cards would also wake this write path -
+ * and it upserts the SAME `store_photos` row the Discover website reads, on
+ * a primary key, last-write-wins. A shopper's phone photo would replace what
+ * le-stores.com shows for that shop, with no review step.
+ *
+ * false keeps the route answering exactly as it does today (503
+ * upstream_not_configured), so configuring Supabase is provably read-only.
+ * Flip to true to enable mobile uploads as a deliberate, separate decision.
+ */
+export const STOREFRONT_UPLOAD_ENABLED = false;
 /** Signed links stay valid for a week, as in the reference. */
 const SIGNED_URL_SECONDS = 7 * 24 * 60 * 60;
 /** Re-sign well inside that window; also caps how stale a new photo can be. */
@@ -128,6 +143,10 @@ export function createStorefrontSource(config, fetcher = fetch, now = Date.now, 
             return inflight;
         },
         async upload(storeId, imageBuffer, contentType) {
+            // Defence in depth: the route already refuses when the flag is off,
+            // so reaching here means a new caller was added without checking.
+            if (!STOREFRONT_UPLOAD_ENABLED)
+                throw new Error("storefront_upload_disabled");
             if (!base || !key)
                 throw new Error("supabase_not_configured");
             const path = `${storeId}/storefront`;
