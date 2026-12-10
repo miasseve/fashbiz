@@ -2,6 +2,15 @@ const CACHE_MS = 10 * 60 * 1000;
 const STORE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}/;
+/**
+ * Operator diagnostics, same contract as upstream.js: never the key, headers
+ * or bodies. Silent under the test runner. Hours share Supabase with
+ * storefronts, so an unset key silently empties both at once.
+ */
+const defaultLog = (message) => {
+    if (!process.env.VITEST)
+        console.warn(message);
+};
 function headersFor(key) {
     const headers = { apikey: key };
     if (!key.startsWith("sb_publishable_") && !key.startsWith("sb_secret_")) {
@@ -44,11 +53,19 @@ function normalizeClosure(raw) {
         reason: typeof reason === "string" ? reason.slice(0, 200) : null,
     };
 }
-export function createStoreHoursSource(config, fetcher = fetch, now = Date.now) {
+export function createStoreHoursSource(config, fetcher = fetch, now = Date.now, log = defaultLog) {
     const base = config.supabaseUrl;
     const key = config.supabaseServiceRoleKey;
     let cached = null;
     let inflight = null;
+    /** Once per process: a missing key is a deploy setting, not a per-request event. */
+    let warnedUnconfigured = false;
+    /**
+     * A failed lookup retries on the next request (it is never cached), so an
+     * outage would otherwise write one line per request. Report it at most
+     * once per cache window instead: still visible within minutes, no flood.
+     */
+    let lastFailureLogAt = null;
     async function load() {
         const res = await fetcher(`${base}/rest/v1/store_hours?select=store_id,hours,temporary_closure`, {
             headers: { ...headersFor(key), accept: "application/json" },
@@ -78,8 +95,13 @@ export function createStoreHoursSource(config, fetcher = fetch, now = Date.now) 
     }
     return {
         async hours() {
-            if (!base || !key)
+            if (!base || !key) {
+                if (!warnedUnconfigured) {
+                    warnedUnconfigured = true;
+                    log("[store-hours] SUPABASE_URL and/or SUPABASE_SERVICE_ROLE_KEY are not set - every store's hours will be null.");
+                }
                 return {};
+            }
             if (cached && now() - cached.at < CACHE_MS)
                 return cached.value;
             inflight ??= load()
@@ -87,7 +109,14 @@ export function createStoreHoursSource(config, fetcher = fetch, now = Date.now) 
                 cached = { at: now(), value };
                 return value;
             })
-                .catch(() => cached?.value ?? {})
+                .catch((err) => {
+                // Never fails the stores response: the last good map, else none.
+                if (lastFailureLogAt === null || now() - lastFailureLogAt >= CACHE_MS) {
+                    lastFailureLogAt = now();
+                    log(`[store-hours] hours lookup failed: ${err instanceof Error ? err.message : "unknown"}`);
+                }
+                return cached?.value ?? {};
+            })
                 .finally(() => {
                 inflight = null;
             });

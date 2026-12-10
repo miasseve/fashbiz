@@ -4,6 +4,18 @@ const SIGNED_URL_SECONDS = 7 * 24 * 60 * 60;
 const CACHE_MS = 10 * 60 * 1000;
 const BUCKET = "storefronts";
 const STORE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/**
+ * Operator diagnostics, same contract as upstream.js: say why photos are
+ * missing, never the key, headers or bodies. Silent under the test runner.
+ *
+ * Without this every failure here is invisible: an absent key, a rejected key
+ * and an empty table all end as `storefront: null` on every store, which is
+ * exactly how this went unnoticed in production.
+ */
+const defaultLog = (message) => {
+    if (!process.env.VITEST)
+        console.warn(message);
+};
 /** New Supabase keys are opaque (`sb_secret_…`) and must not be sent as a bearer JWT. */
 function headersFor(key) {
     const headers = { apikey: key };
@@ -12,11 +24,20 @@ function headersFor(key) {
     }
     return headers;
 }
-export function createStorefrontSource(config, fetcher = fetch, now = Date.now) {
+export function createStorefrontSource(config, fetcher = fetch, now = Date.now, log = defaultLog) {
     const base = config.supabaseUrl;
     const key = config.supabaseServiceRoleKey;
     let cached = null;
     let inflight = null;
+    /** Once per process: a missing key is a deploy setting, not a per-request event. */
+    let warnedUnconfigured = false;
+    /**
+     * A failed lookup retries on the next request (it is never cached), so an
+     * outage would otherwise write one line per request - and the iOS
+     * directory calls this every time it opens. Report it at most once per
+     * cache window instead: still visible within minutes, no flood.
+     */
+    let lastFailureLogAt = null;
     async function load() {
         const signal = AbortSignal.timeout(config.upstreamTimeoutMs);
         const rows = await fetcher(`${base}/rest/v1/store_photos?select=store_id,storefront_path`, {
@@ -79,8 +100,13 @@ export function createStorefrontSource(config, fetcher = fetch, now = Date.now) 
     }
     return {
         async photos() {
-            if (!base || !key)
+            if (!base || !key) {
+                if (!warnedUnconfigured) {
+                    warnedUnconfigured = true;
+                    log("[storefronts] SUPABASE_URL and/or SUPABASE_SERVICE_ROLE_KEY are not set - every store's storefront will be null.");
+                }
                 return {};
+            }
             if (cached && now() - cached.at < CACHE_MS)
                 return cached.value;
             inflight ??= load()
@@ -88,7 +114,14 @@ export function createStorefrontSource(config, fetcher = fetch, now = Date.now) 
                 cached = { at: now(), value };
                 return value;
             })
-                .catch(() => cached?.value ?? {})
+                .catch((err) => {
+                // Never fails the stores response: the last good map, else none.
+                if (lastFailureLogAt === null || now() - lastFailureLogAt >= CACHE_MS) {
+                    lastFailureLogAt = now();
+                    log(`[storefronts] photo lookup failed: ${err instanceof Error ? err.message : "unknown"}`);
+                }
+                return cached?.value ?? {};
+            })
                 .finally(() => {
                 inflight = null;
             });
