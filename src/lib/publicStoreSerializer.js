@@ -15,6 +15,10 @@ export function serializePublicStore(store) {
     businessNumber: store.businessNumber || null,
     verified: store.isVerified !== false,
     logo: store.branding?.logoUrl || null,
+    // A photograph of the shop itself. Distinct from `logo` and from a product
+    // `thumbnail`, and the only one of the three that actually depicts the
+    // premises - which is why it outranks them on a store card.
+    storefront: store.branding?.storefrontUrl || null,
     description: store.branding?.storeDescription || null,
     phone: store.phone || null,
     // Sunday-first week of { open, close } or null per day; null when the

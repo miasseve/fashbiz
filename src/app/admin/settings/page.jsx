@@ -25,6 +25,34 @@ const SettingsPage = () => {
   const [hoursBusy, setHoursBusy] = useState(false);
   const [hoursReport, setHoursReport] = useState(null);
 
+  // One-off: the shop front photographs rescued from the Discover app's
+  // storage and re-uploaded to Ree's own Cloudinary.
+  const [shopBusy, setShopBusy] = useState(false);
+  const [shopReport, setShopReport] = useState(null);
+
+  const runStorefrontImport = async (apply) => {
+    if (apply && !confirm("Set these shop front photos on the live stores? Only the shop front photo is changed.")) return;
+    setShopBusy(true);
+    try {
+      const res = await fetch("/api/admin/stores/import-storefronts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apply }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Import failed");
+        return;
+      }
+      setShopReport(data);
+      toast.success(apply ? `Set photos for ${data.written} store(s)` : `Preview: ${data.changes.length} store(s) would change`);
+    } catch {
+      toast.error("Import failed");
+    } finally {
+      setShopBusy(false);
+    }
+  };
+
   const runHoursImport = async (apply) => {
     if (apply && !confirm("Write these opening hours to the live stores? Only `openingHours` is changed, and only on stores listed in the preview.")) return;
     setHoursBusy(true);
@@ -175,6 +203,61 @@ const SettingsPage = () => {
               </div>
             </div>
           </>
+        )}
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+        <h3 className="text-2xl font-bold text-gray-900 mb-1">Shop Front Photos</h3>
+        <p className="text-md text-gray-600 mb-4">
+          Six shops have a real photograph of the shop itself, which until now only the
+          Discover website could show. They now live in Ree&rsquo;s own image storage. This
+          puts them on those shops, where they replace the stand-in picture the app is
+          currently using. Preview first — nothing is saved until you click Save.
+        </p>
+
+        <div className="flex gap-2 mb-4">
+          <button
+            type="button"
+            onClick={() => runStorefrontImport(false)}
+            disabled={shopBusy}
+            className="flex items-center gap-2 text-md font-semibold border border-gray-300 px-5 py-2.5 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
+          >
+            {shopBusy ? <Spinner size="sm" /> : null}
+            Preview
+          </button>
+          <button
+            type="button"
+            onClick={() => runStorefrontImport(true)}
+            disabled={shopBusy || !shopReport || shopReport.applied || shopReport.changes.length === 0}
+            className="flex items-center gap-2 bg-gray-900 text-white text-md font-semibold px-5 py-2.5 rounded-lg hover:bg-gray-700 disabled:opacity-50 transition-colors"
+          >
+            {shopBusy ? <Spinner size="sm" color="white" /> : null}
+            Save these photos
+          </button>
+        </div>
+
+        {shopReport && (
+          <div className="border border-gray-200 rounded-lg p-4 text-md">
+            <p className="font-semibold mb-2">
+              {shopReport.applied
+                ? `Saved. ${shopReport.written} store(s) updated.`
+                : `Preview — ${shopReport.changes.length} store(s) would change. Nothing saved yet.`}
+            </p>
+            <p className="text-gray-600 mb-2">
+              {shopReport.matched} matched a real store · {shopReport.unchanged} already correct ·{" "}
+              {shopReport.skipped} not found in Ree
+            </p>
+            {shopReport.changes.length > 0 && (
+              <ul className="list-disc pl-5 text-gray-700">
+                {shopReport.changes.map((c) => (
+                  <li key={c.id}>
+                    {c.name}
+                    {c.replacing ? " (replacing an existing photo)" : ""}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
       </div>
 

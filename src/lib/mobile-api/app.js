@@ -80,9 +80,14 @@ export function createApp(config, fetcher = fetch, options = {}) {
      */
     const withStorefronts = async (stores) => {
         const [photos, hours] = await Promise.all([storefronts.photos(), storeHours.hours()]);
-        return stores.map(({ ownHours, ...s }) => ({
+        return stores.map(({ ownHours, ownStorefront, ...s }) => ({
             ...s,
-            storefront: photos[s.id] ?? (STOREFRONT_FALLBACK_ENABLED ? (s.logo ?? s.thumbnail ?? null) : null),
+            // Real photograph of the shop first, wherever it comes from:
+            // Supabase if it can be reached, otherwise Ree's own copy of the
+            // same picture. Only then the fallbacks, which are a logo or a
+            // garment and so a weaker answer to "what does this shop look
+            // like". One order, decided here, for every client.
+            storefront: photos[s.id] ?? ownStorefront ?? (STOREFRONT_FALLBACK_ENABLED ? (s.logo ?? s.thumbnail ?? null) : null),
             // Supabase's cached Google Places hours still win when reachable,
             // so nothing changes wherever it already worked. `ownHours` is the
             // store's own week held in Ree - the only source available while

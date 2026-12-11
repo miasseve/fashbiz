@@ -157,6 +157,15 @@ const UserSchema = new mongoose.Schema({
   branding: {
     logoUrl: { type: String, default: "" },
     logoPublicId: { type: String, default: "" },
+    // A photograph of the physical shop front, as opposed to the logo above.
+    // Sits here with the other store imagery and behaves the same way.
+    //
+    // Seeded from the photographs the Discover app had kept in Supabase,
+    // which Ree cannot read (Lovable Cloud owns the key). They were
+    // re-uploaded to Ree's own Cloudinary, so this is Ree's data now - see
+    // lib/storefrontSeed.js. A store setting its own photo just overwrites it.
+    storefrontUrl: { type: String, default: "" },
+    storefrontPublicId: { type: String, default: "" },
     primaryColor: { type: String, default: "#000000" },
     secondaryColor: { type: String, default: "#ffffff" },
     accentColor: { type: String, default: "#ff6b6b" },

@@ -99,6 +99,11 @@ export function normalizeStore(raw) {
         logo: httpsUrl(raw.logo),
         thumbnail: httpsUrl(raw.thumbnail),
         storefront: null,
+        // Ree's own photograph of the shop front, when it has one. Kept
+        // separate from `storefront` so `withStorefronts` decides the order in
+        // one place; destructured out there, so it never reaches the app as a
+        // field of its own.
+        ownStorefront: httpsUrl(raw.storefront),
         // The store's own hours held in Ree, run through the same validator
         // the Supabase copy goes through, so a malformed week can never reach
         // the app. `withStorefronts` still prefers Supabase when it can reach
