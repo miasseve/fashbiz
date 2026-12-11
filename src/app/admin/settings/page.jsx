@@ -19,6 +19,35 @@ const SettingsPage = () => {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  // One-off: seed store opening hours from the Discover app's cached Google
+  // Places data. Runs here rather than as a script because the live database
+  // connection only exists in Vercel, behind an OTP that goes to the client.
+  const [hoursBusy, setHoursBusy] = useState(false);
+  const [hoursReport, setHoursReport] = useState(null);
+
+  const runHoursImport = async (apply) => {
+    if (apply && !confirm("Write these opening hours to the live stores? Only `openingHours` is changed, and only on stores listed in the preview.")) return;
+    setHoursBusy(true);
+    try {
+      const res = await fetch("/api/admin/stores/import-hours", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apply }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Import failed");
+        return;
+      }
+      setHoursReport(data);
+      toast.success(apply ? `Saved hours for ${data.written} store(s)` : `Preview: ${data.changes.length} store(s) would change`);
+    } catch {
+      toast.error("Import failed");
+    } finally {
+      setHoursBusy(false);
+    }
+  };
+
   const fetchStatus = async () => {
     try {
       const res = await hasShopifyStorefrontPassword();
@@ -146,6 +175,62 @@ const SettingsPage = () => {
               </div>
             </div>
           </>
+        )}
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+        <h3 className="text-2xl font-bold text-gray-900 mb-1">Store Opening Hours</h3>
+        <p className="text-md text-gray-600 mb-4">
+          The iPhone app shows &ldquo;Hours not listed&rdquo; on every shop, because Ree has
+          never held opening times of its own. This copies in the hours the Discover website
+          already had — 35 shops. Preview first: it shows exactly which shops would change and
+          saves nothing until you click Save. Only opening hours are touched. Afterwards, a
+          shop editing its own hours always wins.
+        </p>
+
+        <div className="flex gap-2 mb-4">
+          <button
+            type="button"
+            onClick={() => runHoursImport(false)}
+            disabled={hoursBusy}
+            className="flex items-center gap-2 text-md font-semibold border border-gray-300 px-5 py-2.5 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
+          >
+            {hoursBusy ? <Spinner size="sm" /> : null}
+            Preview
+          </button>
+          <button
+            type="button"
+            onClick={() => runHoursImport(true)}
+            disabled={hoursBusy || !hoursReport || hoursReport.applied || hoursReport.changes.length === 0}
+            className="flex items-center gap-2 bg-gray-900 text-white text-md font-semibold px-5 py-2.5 rounded-lg hover:bg-gray-700 disabled:opacity-50 transition-colors"
+          >
+            {hoursBusy ? <Spinner size="sm" color="white" /> : null}
+            Save these hours
+          </button>
+        </div>
+
+        {hoursReport && (
+          <div className="border border-gray-200 rounded-lg p-4 text-md">
+            <p className="font-semibold mb-2">
+              {hoursReport.applied
+                ? `Saved. ${hoursReport.written} store(s) updated.`
+                : `Preview — ${hoursReport.changes.length} store(s) would change. Nothing saved yet.`}
+            </p>
+            <p className="text-gray-600 mb-2">
+              {hoursReport.matched} matched a real store · {hoursReport.unchanged} already correct ·{" "}
+              {hoursReport.skipped} not found in Ree
+            </p>
+            {hoursReport.changes.length > 0 && (
+              <ul className="list-disc pl-5 text-gray-700 max-h-64 overflow-auto">
+                {hoursReport.changes.map((c) => (
+                  <li key={c.id}>
+                    {c.name}
+                    {c.hadHours ? " (replacing existing hours)" : ""}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
       </div>
     </div>
