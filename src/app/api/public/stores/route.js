@@ -3,7 +3,7 @@ import User from "@/models/User";
 import Product from "@/models/Product";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
-import { normalizeName, makeUnclaimedEmail } from "@/lib/storeMatching";
+import { normalizeName, makeUnclaimedEmail, addressesConflict } from "@/lib/storeMatching";
 import { requireApiKey, handlePreflight } from "@/lib/apiKeyMiddleware";
 import { serializePublicStore, PUBLIC_STORE_FIELDS } from "@/lib/publicStoreSerializer";
 
@@ -130,6 +130,22 @@ export async function POST(req) {
       const candidates = await User.find({ role: "store" }).select("storename").lean();
       const hit = candidates.find((c) => normalizeName(c.storename) === normalizedName);
       if (hit) match = await User.findById(hit._id);
+    }
+
+    // A name match is not enough on its own. Two shops can share a name and
+    // be kilometres apart, and treating them as one filed a photograph of
+    // Decades, Nørrebrogade 27 against Decades, Larsbjørnsstræde 16 - which
+    // le-stores.com then showed on the wrong shop's page. When the submitted
+    // address positively disagrees with the one on file, this is a different
+    // branch, so it gets its own (unverified) record rather than silently
+    // inheriting another shop's identity and imagery.
+    //
+    // Only a disagreement separates them: a missing address on either side
+    // still matches exactly as before, so nothing that worked stops working.
+    // The cost of being wrong here is a duplicate stub an admin can merge,
+    // against data attached to the wrong shop - which nobody notices.
+    if (match && addressesConflict(match.address, address)) {
+      match = null;
     }
 
     if (match) {

@@ -25,6 +25,52 @@ const SettingsPage = () => {
   const [hoursBusy, setHoursBusy] = useState(false);
   const [hoursReport, setHoursReport] = useState(null);
 
+  // Shop front photos sent from the Discover app for shops that already had
+  // one. The first photo a shop gets goes live on its own; everything after
+  // waits here, so nothing replaces a picture without someone agreeing to it.
+  const [pending, setPending] = useState([]);
+  const [pendingLoading, setPendingLoading] = useState(true);
+  const [reviewingId, setReviewingId] = useState(null);
+
+  const fetchPending = async () => {
+    try {
+      const res = await fetch("/api/admin/stores/pending-photos");
+      const data = await res.json();
+      if (res.ok) setPending(data.pending || []);
+    } catch {
+      /* the panel simply shows nothing waiting */
+    } finally {
+      setPendingLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchPending();
+  }, []);
+
+  const reviewPhoto = async (id, action) => {
+    if (action === "reject" && !confirm("Delete this photo? The shop keeps the picture it has now.")) return;
+    setReviewingId(id);
+    try {
+      const res = await fetch("/api/admin/stores/pending-photos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Could not save that");
+        return;
+      }
+      toast.success(action === "approve" ? "Photo is now live on the shop" : "Photo deleted");
+      setPending((list) => list.filter((p) => p.id !== id));
+    } catch {
+      toast.error("Could not save that");
+    } finally {
+      setReviewingId(null);
+    }
+  };
+
   // One-off: the shop front photographs rescued from the Discover app's
   // storage and re-uploaded to Ree's own Cloudinary.
   const [shopBusy, setShopBusy] = useState(false);
@@ -203,6 +249,78 @@ const SettingsPage = () => {
               </div>
             </div>
           </>
+        )}
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+        <h3 className="text-2xl font-bold text-gray-900 mb-1">
+          Photos Waiting for You
+          {pending.length > 0 && (
+            <span className="ml-2 inline-flex items-center justify-center bg-amber-100 text-amber-800 text-[14px] font-semibold rounded-full px-2.5 py-0.5 align-middle">
+              {pending.length}
+            </span>
+          )}
+        </h3>
+        <p className="text-md text-gray-600 mb-4">
+          When someone photographs a shop that already has a picture, the new one waits here
+          instead of replacing it. Nothing on a shop changes until you choose.
+        </p>
+
+        {pendingLoading ? (
+          <Spinner size="sm" />
+        ) : pending.length === 0 ? (
+          <p className="text-md text-gray-500">Nothing waiting.</p>
+        ) : (
+          <div className="space-y-5">
+            {pending.map((p) => (
+              <div key={p.id} className="border border-gray-200 rounded-lg p-4">
+                <p className="font-semibold text-gray-900">{p.storeName}</p>
+                {p.storeAddress && <p className="text-md text-gray-500 mb-3">{p.storeAddress}</p>}
+
+                <div className="flex flex-wrap gap-4 mb-3">
+                  <div>
+                    <span className="block text-[13px] font-semibold text-gray-500 mb-1">Showing now</span>
+                    {p.currentUrl ? (
+                      <img
+                        src={p.currentUrl}
+                        alt="Current shop front"
+                        className="w-[200px] h-[140px] object-cover rounded-lg border border-gray-200"
+                      />
+                    ) : (
+                      <div className="w-[200px] h-[140px] rounded-lg border border-gray-200 bg-gray-50" />
+                    )}
+                  </div>
+                  <div>
+                    <span className="block text-[13px] font-semibold text-gray-500 mb-1">New photo</span>
+                    <img
+                      src={p.submittedUrl}
+                      alt="Submitted shop front"
+                      className="w-[200px] h-[140px] object-cover rounded-lg border border-amber-300"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => reviewPhoto(p.id, "approve")}
+                    disabled={reviewingId === p.id}
+                    className="bg-gray-900 text-white text-md font-semibold px-5 py-2.5 rounded-lg hover:bg-gray-700 disabled:opacity-50 transition-colors"
+                  >
+                    Use the new photo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => reviewPhoto(p.id, "reject")}
+                    disabled={reviewingId === p.id}
+                    className="text-md font-semibold text-red-600 border border-red-200 px-5 py-2.5 rounded-lg hover:bg-red-50 disabled:opacity-50 transition-colors"
+                  >
+                    Delete it
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </div>
 
