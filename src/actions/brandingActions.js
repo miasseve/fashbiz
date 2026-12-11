@@ -22,21 +22,24 @@ export async function updateBranding(brandingData) {
       socialLinks,
     } = brandingData;
 
-    const branding = {
-      logoUrl: logoUrl || "",
-      logoPublicId: logoPublicId || "",
-      primaryColor: primaryColor || "#000000",
-      secondaryColor: secondaryColor || "#ffffff",
-      accentColor: accentColor || "#ff6b6b",
-      storeDescription: storeDescription || "",
-      socialLinks: {
-        instagram: socialLinks?.instagram || "",
-        facebook: socialLinks?.facebook || "",
-        website: socialLinks?.website || "",
+    // Dot-paths, not a whole `branding` object: assigning the object replaces
+    // it outright, which would silently wipe any sibling this form does not
+    // manage - storefrontUrl / storefrontPublicId, the shop front photograph,
+    // live there too and are set from the Discover app and the admin review
+    // screen, never from here. Saving branding must not delete a shop's photo.
+    await User.findByIdAndUpdate(session.user.id, {
+      $set: {
+        "branding.logoUrl": logoUrl || "",
+        "branding.logoPublicId": logoPublicId || "",
+        "branding.primaryColor": primaryColor || "#000000",
+        "branding.secondaryColor": secondaryColor || "#ffffff",
+        "branding.accentColor": accentColor || "#ff6b6b",
+        "branding.storeDescription": storeDescription || "",
+        "branding.socialLinks.instagram": socialLinks?.instagram || "",
+        "branding.socialLinks.facebook": socialLinks?.facebook || "",
+        "branding.socialLinks.website": socialLinks?.website || "",
       },
-    };
-
-    await User.findByIdAndUpdate(session.user.id, { branding });
+    });
 
     return { status: 200, message: "Branding updated successfully" };
   } catch (error) {

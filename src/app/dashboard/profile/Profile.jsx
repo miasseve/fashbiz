@@ -6,6 +6,7 @@ import { useForm, Controller } from "react-hook-form";
 import { removeProfile, updateUser } from "@/actions/authActions";
 import { toggleSoldNotifications } from "@/actions/notificationActions";
 import { updateBranding } from "@/actions/brandingActions";
+import OpeningHoursEditor from "@/components/OpeningHoursEditor";
 import { applyBrandingToTheme } from "@/actions/shopifyThemeActions";
 import { registerShopifyWebhooks } from "@/actions/shopifyWebhookActions";
 import { toast } from "react-toastify";
@@ -850,6 +851,14 @@ const Profile = ({ user, stripeResponse, hasWebstoreAccess }) => {
       {/* Store Branding Tab */}
       {activeTab === "branding" && isStore && (
         <div className="space-y-6 p-[30px]">
+          {/* Opening hours. Shown here because it is the shop's own
+              information: the owner is the only person who knows about
+              holidays, summer hours and early closing. Saves on its own,
+              separately from the branding form below. */}
+          <div className="border border-gray-200 rounded-xl p-5">
+            <OpeningHoursEditor />
+          </div>
+
           <div>
             <h3 className="text-2xl font-bold text-gray-900 mb-1">
               Store Branding

@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 import { FaArrowLeft, FaInstagram, FaFacebook, FaGlobe, FaStore, FaShopify, FaEdit, FaTrash, FaSignInAlt } from "react-icons/fa";
 import { MdCheckCircle, MdCancel, MdWarning, MdToggleOn, MdToggleOff } from "react-icons/md";
 import { startImpersonation } from "@/actions/impersonationActions";
+import OpeningHoursEditor from "@/components/OpeningHoursEditor";
 
 const LOCATION_EDIT_FIELDS = [
   { key: "storename", label: "Store Name" },
@@ -463,6 +464,12 @@ const StoreDetailPage = () => {
             )}
           </div>
         </div>
+      </div>
+
+      {/* Opening hours — editable here as well as by the store itself, so a
+          shop that hasn't filled them in doesn't have to be chased. */}
+      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+        <OpeningHoursEditor storeId={userId} />
       </div>
 
       {/* Subscription Card */}
