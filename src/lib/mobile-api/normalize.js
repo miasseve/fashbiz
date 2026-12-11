@@ -4,6 +4,7 @@
  * stable mobile shapes. Only whitelisted fields are copied, so nothing
  * upstream adds later (or already sends, like `businessNumber`) can leak.
  */
+import { normalizeWeek } from "./storeHours.js";
 export const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 export function str(v) {
     if (typeof v !== "string")
@@ -98,6 +99,11 @@ export function normalizeStore(raw) {
         logo: httpsUrl(raw.logo),
         thumbnail: httpsUrl(raw.thumbnail),
         storefront: null,
+        // The store's own hours held in Ree, run through the same validator
+        // the Supabase copy goes through, so a malformed week can never reach
+        // the app. `withStorefronts` still prefers Supabase when it can reach
+        // it; this is the fallback that makes hours work without it.
+        ownHours: normalizeWeek(raw.openingHours),
         description: str(raw.description),
         phone: str(raw.phone),
         activeProductCount: count != null && count >= 0 ? Math.floor(count) : null,

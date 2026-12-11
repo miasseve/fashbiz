@@ -17,8 +17,15 @@ export function serializePublicStore(store) {
     logo: store.branding?.logoUrl || null,
     description: store.branding?.storeDescription || null,
     phone: store.phone || null,
+    // Sunday-first week of { open, close } or null per day; null when the
+    // store has none. Additive: existing callers that don't read it are
+    // unaffected, and the mobile API uses it so "Hours not listed" stops
+    // being the answer for every store.
+    openingHours: Array.isArray(store.openingHours) && store.openingHours.length === 7
+      ? store.openingHours.map((d) => (d && d.open && d.close ? { open: d.open, close: d.close } : null))
+      : null,
   };
 }
 
 export const PUBLIC_STORE_FIELDS =
-  "storename address city state zipcode country latitude longitude businessNumber isVerified branding phone";
+  "storename address city state zipcode country latitude longitude businessNumber isVerified branding phone openingHours";

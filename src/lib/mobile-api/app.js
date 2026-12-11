@@ -80,10 +80,15 @@ export function createApp(config, fetcher = fetch, options = {}) {
      */
     const withStorefronts = async (stores) => {
         const [photos, hours] = await Promise.all([storefronts.photos(), storeHours.hours()]);
-        return stores.map((s) => ({
+        return stores.map(({ ownHours, ...s }) => ({
             ...s,
             storefront: photos[s.id] ?? (STOREFRONT_FALLBACK_ENABLED ? (s.logo ?? s.thumbnail ?? null) : null),
-            hours: hours[s.id]?.hours ?? null,
+            // Supabase's cached Google Places hours still win when reachable,
+            // so nothing changes wherever it already worked. `ownHours` is the
+            // store's own week held in Ree - the only source available while
+            // Supabase is unreachable. Destructured out above so the response
+            // keeps exactly the fields the installed app already receives.
+            hours: hours[s.id]?.hours ?? ownHours ?? null,
             temporaryClosure: hours[s.id]?.temporaryClosure ?? null,
         }));
     };

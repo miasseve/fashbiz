@@ -132,6 +132,28 @@ const UserSchema = new mongoose.Schema({
     shownAt: { type: Date, default: null },
     ctaClicked: { type: Boolean, default: false },
   },
+  // Weekly opening hours, Sunday-first: exactly 7 entries, each either null
+  // (closed that day) or { open: "HH:MM", close: "HH:MM" }. Same shape the
+  // Discover app and the mobile API already use, so it needs no conversion
+  // anywhere.
+  //
+  // Seeded from the Google Places lookups the Discover app had cached in
+  // Supabase, which Ree cannot reach (Lovable Cloud owns the key). Holding
+  // them here makes them Ree's own data: no outside service, nothing to pay
+  // for, and unaffected by Lovable's Google Maps billing change.
+  //
+  // Empty means "no confident hours" — the app says so rather than guessing.
+  // A store editing its own hours later simply overwrites this.
+  openingHours: {
+    type: [
+      {
+        _id: false,
+        open: { type: String },
+        close: { type: String },
+      },
+    ],
+    default: undefined,
+  },
   branding: {
     logoUrl: { type: String, default: "" },
     logoPublicId: { type: String, default: "" },
