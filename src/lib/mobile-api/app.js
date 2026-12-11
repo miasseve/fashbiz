@@ -42,6 +42,32 @@ function isLocalDevOrigin(origin) {
         return false;
     }
 }
+/**
+ * Fill `storefront` from the store's own Ree imagery when no real shopfront
+ * photograph is available.
+ *
+ * The installed iOS app draws a store card from `storefront` alone - it
+ * ignores `logo` and `thumbnail` - so a null there is a grey placeholder.
+ * Supabase holds a shopfront photo for 11 stores but its key is unreachable
+ * (Lovable Cloud owns it), leaving all 59 grey. Ree already hosts a logo or a
+ * product photograph for 44 of them, so those cards can be filled with no new
+ * App Store build and nothing from Supabase.
+ *
+ * Order matches the Discover website's own hero rule (StoreDetail.tsx:
+ * `storefront ?? gallery[0] ?? logo ?? newestProductImage`): the store's own
+ * mark before a garment, because a product photograph is a poor stand-in for
+ * a picture of a shop - Discover learned that the hard way, "that mix-up is
+ * what put a coat on the boutique hero". Both are already https-validated by
+ * normalizeStore, or null.
+ *
+ * Caveat: Discover keeps `storefront` and `cover` as separate fields and lets
+ * each screen choose. Writing the fallback into `storefront` blurs that line,
+ * which is a deliberate trade for not shipping an app update. If the app is
+ * ever rebuilt, send both fields and let it decide, as the website does.
+ *
+ * false restores the previous behaviour exactly: real shopfront photo or null.
+ */
+const STOREFRONT_FALLBACK_ENABLED = true;
 export function createApp(config, fetcher = fetch, options = {}) {
     const upstream = createUpstream(config, fetcher);
     const now = options.now ?? Date.now;
@@ -56,7 +82,7 @@ export function createApp(config, fetcher = fetch, options = {}) {
         const [photos, hours] = await Promise.all([storefronts.photos(), storeHours.hours()]);
         return stores.map((s) => ({
             ...s,
-            storefront: photos[s.id] ?? null,
+            storefront: photos[s.id] ?? (STOREFRONT_FALLBACK_ENABLED ? (s.logo ?? s.thumbnail ?? null) : null),
             hours: hours[s.id]?.hours ?? null,
             temporaryClosure: hours[s.id]?.temporaryClosure ?? null,
         }));
