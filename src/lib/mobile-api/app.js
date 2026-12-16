@@ -82,12 +82,20 @@ export function createApp(config, fetcher = fetch, options = {}) {
         const [photos, hours] = await Promise.all([storefronts.photos(), storeHours.hours()]);
         return stores.map(({ ownHours, ownStorefront, ...s }) => ({
             ...s,
-            // Real photograph of the shop first, wherever it comes from:
-            // Supabase if it can be reached, otherwise Ree's own copy of the
-            // same picture. Only then the fallbacks, which are a logo or a
-            // garment and so a weaker answer to "what does this shop look
-            // like". One order, decided here, for every client.
-            storefront: photos[s.id] ?? ownStorefront ?? (STOREFRONT_FALLBACK_ENABLED ? (s.logo ?? s.thumbnail ?? null) : null),
+            // Real photograph of the shop first, wherever it comes from: Ree's
+            // own copy, otherwise Supabase if it can be reached. Only then the
+            // fallbacks, which are a logo or a garment and so a weaker answer
+            // to "what does this shop look like". One order, decided here, for
+            // every client.
+            //
+            // Ree comes first for two reasons. The website has always read them
+            // in this order (`stores-api.ts`: `r.storefront ?? storefronts[..]`)
+            // and the two must not disagree about which picture a shop has. And
+            // a photograph taken in the app is now written to Ree, so a stale
+            // Supabase row must not outrank the one just taken. Nothing changes
+            // today either way: Supabase is unconfigured, so `photos` is empty
+            // and both orders already resolve to Ree's copy.
+            storefront: ownStorefront ?? photos[s.id] ?? (STOREFRONT_FALLBACK_ENABLED ? (s.logo ?? s.thumbnail ?? null) : null),
             // Supabase's cached Google Places hours still win when reachable,
             // so nothing changes wherever it already worked. `ownHours` is the
             // store's own week held in Ree - the only source available while

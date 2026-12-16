@@ -43,6 +43,19 @@ export function upstreamRequest(route) {
             return { method: "POST", path: "/api/public/products", body: route.payload, slow: true };
         case "storeSubmit":
             return { method: "POST", path: "/api/public/stores", body: route.payload };
+        case "storePhoto":
+            // The shop front photograph the shopper just took. Ree uploads it to
+            // its own Cloudinary and applies the client's rule (first photo
+            // published, later ones held for her review) - this layer has no
+            // database and no image storage of its own, so calling Ree is the
+            // only way to share that rule rather than keep a second copy of it.
+            // `slow` because it carries the photo itself, not a link.
+            return {
+                method: "POST",
+                path: `/api/public/stores/${q(route.storeId)}/photo/upload`,
+                body: { photo: route.photo, submittedBy: route.submittedBy },
+                slow: true,
+            };
     }
 }
 /** Path only, kept for the read routes' diagnostics and tests. */

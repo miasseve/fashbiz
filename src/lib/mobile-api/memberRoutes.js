@@ -3,8 +3,40 @@ import { requireSession } from "./authRoutes.js";
 import { fail, failUpstream, hasUnknownKeys, jsonBody } from "./errors.js";
 import { httpsUrl, isObject, normalizeProduct, normalizeStore, num, productFrom, str } from "./normalize.js";
 import { createRateLimiter } from "./rateLimit.js";
-import { STOREFRONT_UPLOAD_ENABLED } from "./storefronts.js";
 import { ID_PATTERN } from "./upstream.js";
+
+/**
+ * Shop front photographs taken in the app go to Ree, which stores them in its
+ * own Cloudinary and applies the client's review rule, instead of to Supabase's
+ * `storefronts` bucket. Ree cannot read that bucket back - the Discover project
+ * is Lovable Cloud and exposes no service key - so a photograph taken in the app
+ * was visible to nobody, including the app. The old path is still in
+ * `storefronts.js` behind STOREFRONT_UPLOAD_ENABLED, which stays off.
+ *
+ * Set this to false to put the route back to refusing every upload, which is
+ * what it has always done in production.
+ */
+export const STOREFRONT_UPLOAD_VIA_REE = true;
+
+/**
+ * Whether to accept the field name the shipped 1.0.2 app uses. See the route.
+ * False takes only `photo`, and 1.0.2's photographs go on being refused.
+ */
+export const ACCEPT_LEGACY_DATA_URL_FIELD = true;
+
+const PHOTO_BODY_FIELDS = ACCEPT_LEGACY_DATA_URL_FIELD ? ["photo", "dataUrl"] : ["photo"];
+
+/**
+ * Who took the photograph, for the admin review screen - the client asked to
+ * see this. A name when the Ree account has one, otherwise the email, so she
+ * can answer a shop that asks who photographed their front. Marked with the
+ * source because the website sends no submitter at all, so an unlabelled one
+ * would be ambiguous.
+ */
+function submitterLabel(c) {
+    const { name, email, id } = c.get("session").user;
+    return `${str(name) ?? str(email) ?? id} (iOS app)`;
+}
 const RESERVATION_STATES = new Set(["RESERVED", "CONFIRMED", "COLLECTED", "EXPIRED", "CANCELLED"]);
 export function normalizeSaves(body) {
     if (!isObject(body) || !Array.isArray(body.saves))
@@ -481,23 +513,50 @@ export function registerMemberRoutes(app, config, sessions, upstream, storefront
         const storeId = c.req.param("storeId");
         if (!ID_PATTERN.test(storeId))
             return fail(c, 404, "not_found");
-        // Same refusal as an unconfigured Supabase, so the app sees no change
-        // when the key is added: uploading is enabled on its own, not as a
-        // side effect of fixing the photos. See STOREFRONT_UPLOAD_ENABLED.
-        if (!STOREFRONT_UPLOAD_ENABLED || !config.supabaseUrl || !config.supabaseServiceRoleKey)
+        // One switch for the whole feature. Off answers exactly what the old
+        // Supabase path answered when it was unconfigured, which is what every
+        // build has been getting in production, so turning it off is a true
+        // revert rather than a different kind of broken.
+        if (!STOREFRONT_UPLOAD_VIA_REE)
             return fail(c, 503, "upstream_not_configured");
         const body = await jsonBody(c);
-        if (!body || hasUnknownKeys(body, ["photo"]))
+        if (!body || hasUnknownKeys(body, PHOTO_BODY_FIELDS))
             return fail(c, 400, "invalid_request");
-        const photo = checkStorePhoto(body.photo, config.captureMaxImageBytes);
+        // 1.0.3 sends `photo`. The build actually on phones (1.0.2) sends
+        // `dataUrl` and was refused for it, so no shop photo taken in the app
+        // has ever been saved. The two builds construct the value with the same
+        // code, so this is a field name and nothing else - accepting both means
+        // the live app starts working without an App Store update. Set
+        // ACCEPT_LEGACY_DATA_URL_FIELD to false to take only `photo`.
+        const raw = typeof body.photo === "string"
+            ? body.photo
+            : ACCEPT_LEGACY_DATA_URL_FIELD
+                ? body.dataUrl
+                : undefined;
+        const photo = checkStorePhoto(raw, config.captureMaxImageBytes);
         if (!photo.ok)
             return fail(c, photo.status, photo.code);
+        // Kept from the Supabase version: a 404 for an id that is not a shop,
+        // answered before the photograph is sent anywhere.
         const storeResult = await upstream({ kind: "store", id: storeId });
         if (!storeResult.ok)
             return failUpstream(c, storeResult.error);
-        const buffer = Buffer.from(photo.value.base64, "base64");
-        const signedUrl = await storefronts.upload(storeId, buffer, photo.value.contentType);
-        return c.json({ storefront: signedUrl }, 201);
+        const result = await upstream({
+            kind: "storePhoto",
+            storeId,
+            photo: raw,
+            submittedBy: submitterLabel(c),
+        });
+        if (!result.ok)
+            return failUpstream(c, result.error);
+        // 201 whether Ree published the photograph or held it for review. The
+        // live app treats anything else as a failure, and a held photo is not a
+        // lost one. Only whitelisted fields are passed on, as everywhere here.
+        const status = str(isObject(result.body) ? result.body.status : null);
+        return c.json({
+            storefront: httpsUrl(isObject(result.body) ? result.body.storefront : null),
+            status: status === "pending" || status === "published" ? status : null,
+        }, 201);
     });
     /** Collect is a boutique action. It is deliberately not exposed to shoppers. */
 }

@@ -29,7 +29,7 @@ Server environment (never in the mobile app):
 - Optional `MOBILE_API_UPSTREAM_URL` - where `/api/public/*` is read from;
   defaults to the production site.
 - Optional `MOBILE_AUTH_APP_REDIRECT_URIS` (default `lestores://auth/callback`).
-- **Required for storefront photos and store hours**: `SUPABASE_URL` +
+- Still needed for **store hours** (photos no longer use it): `SUPABASE_URL` +
   `SUPABASE_SERVICE_ROLE_KEY`. Previously listed as optional, which is how
   they came to be unset in production: `storefronts.js` and `storeHours.js`
   both short-circuit without them, so `/v1/stores` returned
@@ -39,3 +39,23 @@ Server environment (never in the mobile app):
   `storefronts` bucket and the same `store_photos` / `store_hours` tables
   under these exact names. Service-role, server-side only: the app receives
   short-lived signed URLs, never the key.
+
+## Shop front photographs
+
+Photographs taken in the app no longer go to Supabase. They are sent to Ree
+(`/api/public/stores/:id/photo/upload`), which puts them in Ree's own Cloudinary
+and applies the client's rule - the first photograph a shop gets is published,
+later ones wait for her to accept or delete them. Supabase was a dead end here:
+Ree cannot read that bucket back, because the Discover project is Lovable Cloud
+and exposes no service key, so a photograph taken in the app was visible to
+nobody, including the app. The old path is still in `storefronts.js` behind
+`STOREFRONT_UPLOAD_ENABLED` (off); the new one is `STOREFRONT_UPLOAD_VIA_REE` in
+`memberRoutes.js`. Photographs are still *read* from Supabase when it is
+configured - only uploading moved.
+
+Note `ACCEPT_LEGACY_DATA_URL_FIELD` there. The shipped 1.0.2 app sends the photo
+as `dataUrl` and 1.0.3 sends it as `photo`; both build the value with identical
+code, so the route accepts either name and 1.0.2 works without an App Store
+update. It answers 201 for a published and a held photograph alike, because
+1.0.2 counts anything but 200/201 as a failure - and a held photograph is not a
+lost one.
