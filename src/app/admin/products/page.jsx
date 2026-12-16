@@ -29,7 +29,13 @@ const AdminProductsPage = () => {
   // whole collection.
   const [allProducts, setAllProducts] = useState([]);
   const [totalMatching, setTotalMatching] = useState(0);
+  // `loading` is the first paint only. Every later fetch uses `refreshing`,
+  // which must NOT swap the page out: the full-page spinner below is an early
+  // return, so raising it mid-search unmounts the search box and the caret
+  // jumps out of the field you are typing in.
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const searchInputRef = useRef(null);
   const [viewMode, setViewMode] = useState("list");
 
   // Filter states
@@ -191,7 +197,7 @@ const AdminProductsPage = () => {
     const controller = new AbortController();
 
     (async () => {
-      setLoading(true);
+      setRefreshing(true);
       try {
         const params = new URLSearchParams({
           page: String(currentPage),
@@ -213,7 +219,10 @@ const AdminProductsPage = () => {
         // failure — leaving the old rows up is correct while the new ones load.
         if (error.name !== "AbortError") console.error("Failed to fetch products:", error);
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     })();
 
@@ -358,15 +367,20 @@ const AdminProductsPage = () => {
             <FaSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600 text-xl pointer-events-none" />
 
             <input
+              ref={searchInputRef}
               type="text"
               placeholder="Search products or stores…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              // Escape clears it without reaching for the mouse.
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && search) setSearch("");
+              }}
               className="
       w-full
       h-[48px]
       !pl-12
-      pr-4
+      pr-12
       bg-gray-50
       border
       border-gray-300
@@ -382,6 +396,22 @@ const AdminProductsPage = () => {
       focus:bg-white
     "
             />
+
+            {/* Clears the search and puts the caret straight back, so you can
+                type the next one without clicking into the field again. */}
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setSearch("");
+                  searchInputRef.current?.focus();
+                }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 text-xl leading-none"
+              >
+                ×
+              </button>
+            )}
           </div>
 
           {/* Status filter */}
@@ -504,17 +534,20 @@ const AdminProductsPage = () => {
       )}
 
       {/* Results count */}
-      {totalMatching > 0 ? (
-        <div className="text-sm sm:text-lg font-medium text-gray-600">
-          Showing {(currentPage - 1) * perPage + 1}-
-          {Math.min(currentPage * perPage, totalMatching)} out of{" "}
-          {totalMatching} products
-        </div>
-      ) : (
-        <div className="text-sm sm:text-lg font-medium text-gray-600">
-          No products found
-        </div>
-      )}
+      {/* Searching keeps the current rows on screen and says so here, rather
+          than blanking the page — the field stays focused and you can carry
+          on typing. */}
+      <div className="flex items-center gap-2 text-sm sm:text-lg font-medium text-gray-600">
+        {totalMatching > 0 ? (
+          <span>
+            Showing {(currentPage - 1) * perPage + 1}-
+            {Math.min(currentPage * perPage, totalMatching)} out of {totalMatching} products
+          </span>
+        ) : (
+          <span>{refreshing ? "Searching…" : "No products found"}</span>
+        )}
+        {refreshing && totalMatching > 0 && <Spinner size="sm" />}
+      </div>
 
       {/* Grid View */}
       {viewMode === "grid" && paginatedProducts.length > 0 && (
