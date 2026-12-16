@@ -64,6 +64,13 @@ export function normalizeProduct(raw) {
         brand: str(raw.brand),
         category: str(raw.category),
         price: num(raw.priceSuggestion) ?? num(raw.price),
+        // Shown as "ca. 450 DKK". The public serializer has always sent it and
+        // the app reads it in `bff_mappers.dart`, but this whitelist dropped it
+        // in between - so the website showed "ca." and the app did not.
+        // The app half landed in 1.0.3, which is not released yet: the live
+        // 1.0.2 ignores this field, so nothing changes on a phone until that
+        // build ships. Sending it now is the server half, and is harmless.
+        priceApprox: raw.priceApprox === true,
         currency: "DKK",
         images,
         size: str(raw.size),
