@@ -24,7 +24,11 @@ const SORT_OPTIONS = [
 ];
 
 const AdminProductsPage = () => {
+  // One page of products, as the server returned them, plus how many matched
+  // the current search and filters in total — the screen no longer holds the
+  // whole collection.
   const [allProducts, setAllProducts] = useState([]);
+  const [totalMatching, setTotalMatching] = useState(0);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState("list");
 
@@ -125,10 +129,14 @@ const AdminProductsPage = () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not update the product");
 
-      // Update in place so the row re-renders without refetching the list.
+      // Update in place so the row re-renders immediately. When a status
+      // filter is on, the row may no longer belong on screen at all — the
+      // server decides that, so ask it again rather than leaving a product
+      // sitting in a list it has just left.
       setAllProducts((prev) =>
         prev.map((p) => (p._id === product._id ? { ...p, archived: next } : p)),
       );
+      if (statusFilter) refresh();
       toast.success(
         next
           ? "Archived — hidden from Home and Discover"
@@ -148,7 +156,12 @@ const AdminProductsPage = () => {
       const res = await fetch(`/api/admin/products/${deleteTarget._id}`, { method: "DELETE" });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to delete");
-      setAllProducts((prev) => prev.filter((p) => p._id !== deleteTarget._id));
+      // Re-ask the server rather than dropping the row locally: with one page
+      // in hand, removing a row would leave the page a product short instead
+      // of pulling the next one up. Deleting the last row on a page steps
+      // back, so the screen is never left empty with pages before it.
+      if (allProducts.length === 1 && currentPage > 1) setCurrentPage((p) => p - 1);
+      else refresh();
       toast.success("Product deleted");
       setDeleteTarget(null);
     } catch (err) {
@@ -158,117 +171,99 @@ const AdminProductsPage = () => {
     }
   };
 
+  // One page at a time, re-fetched whenever the question changes. `reloadKey`
+  // lets an action that changed the data (delete, archive) ask for the
+  // current page again, so what is on screen is what is in the database
+  // rather than a local guess at it.
+  const [reloadKey, setReloadKey] = useState(0);
+  const refresh = () => setReloadKey((n) => n + 1);
+
+  // Typing is debounced so a search sends one request, not one per keystroke.
+  // Declared before the fetch below, which depends on it.
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   useEffect(() => {
-    const fetchProducts = async () => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+
+    (async () => {
+      setLoading(true);
       try {
-        const res = await fetch("/api/admin/products");
+        const params = new URLSearchParams({
+          page: String(currentPage),
+          perPage: String(perPage),
+          sort: sortBy,
+        });
+        if (debouncedSearch) params.set("search", debouncedSearch);
+        if (statusFilter) params.set("status", statusFilter);
+        if (brandFilter) params.set("brand", brandFilter);
+        if (storeFilter) params.set("store", storeFilter);
+
+        const res = await fetch(`/api/admin/products?${params}`, { signal: controller.signal });
         const data = await res.json();
+        if (!active) return;
         setAllProducts(data.products || []);
+        setTotalMatching(data.total || 0);
       } catch (error) {
-        console.error("Failed to fetch products:", error);
+        // An aborted request is the previous search being replaced, not a
+        // failure — leaving the old rows up is correct while the new ones load.
+        if (error.name !== "AbortError") console.error("Failed to fetch products:", error);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
+    })();
+
+    return () => {
+      active = false;
+      controller.abort();
     };
-    fetchProducts();
+  }, [currentPage, perPage, debouncedSearch, statusFilter, brandFilter, storeFilter, sortBy, reloadKey]);
+
+  // Dropdown options, computed across the WHOLE collection by the server.
+  // They used to be derived from the downloaded product list; now that only
+  // one page is fetched, deriving them here would offer just the brands and
+  // stores on the current page — so a filter would hide the rows you were
+  // trying to find. Fetched once when the screen opens.
+  const [brands, setBrands] = useState([]);
+  const [stores, setStores] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/admin/products/filters");
+        const data = await res.json();
+        if (!active || !res.ok) return;
+        setBrands(data.brands || []);
+        setStores(data.stores || []);
+      } catch {
+        /* the screen still works; the dropdowns are simply empty */
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Derive unique brands and stores
-  const brands = useMemo(() => {
-    const set = new Set(allProducts.map((p) => p.brand).filter(Boolean));
-    return [...set].sort();
-  }, [allProducts]);
-
-  const stores = useMemo(() => {
-    const map = new Map();
-    allProducts.forEach((p) => {
-      if (p.userId) {
-        const id = p.userId._id;
-        if (!map.has(id)) {
-          const name =
-            p.userId.storename || `${p.userId.firstname} ${p.userId.lastname}`;
-          map.set(id, { id, name, count: 0 });
-        }
-        map.get(id).count++;
-      }
-    });
-    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [allProducts]);
-
-  // Filter + sort
-  const filteredProducts = useMemo(() => {
-    let list = allProducts;
-
-    // Search
-    // Also matches the store: its name, the owner's name and email. It used
-    // to match title/brand/category only, so searching a store's name (e.g.
-    // "Cph concept") found nothing even when that store had products.
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      const has = (value) => String(value || "").toLowerCase().includes(q);
-      list = list.filter((p) => {
-        const owner = p.userId || {};
-        return (
-          has(p.title) ||
-          has(p.brand) ||
-          has(p.category) ||
-          has(owner.storename) ||
-          has(`${owner.firstname || ""} ${owner.lastname || ""}`) ||
-          has(owner.email)
-        );
-      });
-    }
-
-    // Status
-    if (statusFilter === "active") {
-      list = list.filter((p) => !p.sold && !p.archived);
-    } else if (statusFilter === "sold") {
-      list = list.filter((p) => p.sold);
-    } else if (statusFilter === "archived") {
-      list = list.filter((p) => p.archived);
-    }
-
-    // Brand
-    if (brandFilter) {
-      list = list.filter((p) => p.brand === brandFilter);
-    }
-
-    // Store
-    if (storeFilter) {
-      list = list.filter((p) => p.userId && p.userId._id === storeFilter);
-    }
-
-    // Sort
-    list = [...list].sort((a, b) => {
-      switch (sortBy) {
-        case "newest":
-          return new Date(b.createdAt) - new Date(a.createdAt);
-        case "oldest":
-          return new Date(a.createdAt) - new Date(b.createdAt);
-        case "price-high":
-          return b.price - a.price;
-        case "price-low":
-          return a.price - b.price;
-        case "name-asc":
-          return a.title.localeCompare(b.title);
-        default:
-          return 0;
-      }
-    });
-
-    return list;
-  }, [allProducts, search, statusFilter, brandFilter, storeFilter, sortBy]);
-
-  // Reset page on filter change
+  // Searching, filtering, sorting and paging all happen in the database now.
+  // The screen used to download every product and do it here, which worked
+  // while there were a few dozen and does not at 600+ — and that number only
+  // goes up. The matching rules themselves are unchanged; they moved to
+  // /api/admin/products, which applies exactly the ones this block used to.
+  //
+  // Back to page one whenever what we are looking at changes; staying on
+  // page 7 of a filter with two pages would show an empty screen.
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, statusFilter, brandFilter, storeFilter, sortBy]);
+  }, [debouncedSearch, statusFilter, brandFilter, storeFilter, sortBy]);
 
-  const totalPages = Math.ceil(filteredProducts.length / perPage);
-  const paginatedProducts = filteredProducts.slice(
-    (currentPage - 1) * perPage,
-    currentPage * perPage,
-  );
+  const totalPages = Math.max(1, Math.ceil(totalMatching / perPage));
+  // Named for what it is, so the rest of the screen reads unchanged.
+  const paginatedProducts = allProducts;
 
   const clearFilters = () => {
     setSearch("");
@@ -509,11 +504,11 @@ const AdminProductsPage = () => {
       )}
 
       {/* Results count */}
-      {filteredProducts.length > 0 ? (
+      {totalMatching > 0 ? (
         <div className="text-sm sm:text-lg font-medium text-gray-600">
           Showing {(currentPage - 1) * perPage + 1}-
-          {Math.min(currentPage * perPage, filteredProducts.length)} out of{" "}
-          {filteredProducts.length} products
+          {Math.min(currentPage * perPage, totalMatching)} out of{" "}
+          {totalMatching} products
         </div>
       ) : (
         <div className="text-sm sm:text-lg font-medium text-gray-600">

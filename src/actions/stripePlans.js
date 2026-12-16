@@ -294,11 +294,69 @@ function findConfig(nickname) {
   ) || null;
 }
 
+/**
+ * The plan catalogue as Stripe has it, re-fetched at most once an hour per
+ * server instance.
+ *
+ * Why: this function runs on the login route, so until now every single sign-in
+ * waited on two round-trips to Stripe before the user got in — and again on
+ * checkout, the subscription page and the pricing page. Plans change rarely
+ * (nobody here could remember the last time), so paying that on every login
+ * buys nothing.
+ *
+ * Only the two Stripe reads are cached, deliberately. Everything below still
+ * runs every call: the SubscriptionPlan documents are still created and still
+ * synced with PLAN_CONFIG, so editing a plan's limits or copy in code takes
+ * effect on the next request exactly as before. Only Stripe's own prices and
+ * products — which code cannot change — are held.
+ *
+ * A failed refresh keeps serving the last good catalogue rather than taking
+ * the pricing page and the login route down with Stripe.
+ *
+ * It is per-instance and in-memory: a deploy clears it, and a price edited in
+ * the Stripe dashboard appears within the hour. Drop CATALOGUE_TTL_MS to 0 to
+ * disable the cache entirely.
+ */
+const CATALOGUE_TTL_MS = 60 * 60 * 1000;
+let catalogueCache = null;
+let catalogueInflight = null;
+
+async function loadStripeCatalogue() {
+  const [products, prices] = await Promise.all([
+    stripe.products.list({ active: true, limit: 100 }),
+    stripe.prices.list({ active: true, limit: 100 }),
+  ]);
+  return { products, prices };
+}
+
+async function stripeCatalogue() {
+  if (catalogueCache && Date.now() - catalogueCache.at < CATALOGUE_TTL_MS) {
+    return catalogueCache.value;
+  }
+  // One refresh at a time: a cold start under load must not send a burst of
+  // identical requests at Stripe.
+  catalogueInflight ??= loadStripeCatalogue()
+    .then((value) => {
+      catalogueCache = { at: Date.now(), value };
+      return value;
+    })
+    .catch((error) => {
+      if (catalogueCache) {
+        console.warn(`[stripe-plans] refresh failed, serving the cached catalogue: ${error?.message ?? "unknown"}`);
+        return catalogueCache.value;
+      }
+      throw error;
+    })
+    .finally(() => {
+      catalogueInflight = null;
+    });
+  return catalogueInflight;
+}
+
 export async function getSubscriptionPlans() {
   await dbConnect();
 
-  const products = await stripe.products.list({ active: true, limit: 100 });
-  const prices = await stripe.prices.list({ active: true, limit: 100 });
+  const { products, prices } = await stripeCatalogue();
 
   // Old plan names to exclude from display
   const EXCLUDED_PLANS = ["Starter", "Pro", "Business"];
