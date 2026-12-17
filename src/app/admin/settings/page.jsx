@@ -136,9 +136,14 @@ const SettingsPage = () => {
         for (const [k, v] of Object.entries(data.tally || {})) {
           totals[k] = (totals[k] || 0) + v;
         }
+        // Failures first, and only a handful of skips after them. Skips run to
+        // the hundreds and are expected (a shop on Ree's own shop, a product
+        // with no real brand), so in batch order they pushed the few genuine
+        // failures below the fold where nobody saw them.
         problems.push(
           ...(data.results || []).filter((r) => r.status === "error" || r.status === "skipped"),
         );
+        problems.sort((a, b) => (a.status === "error" ? -1 : 0) - (b.status === "error" ? -1 : 0));
         setFixReport({ dryRun, totals: { ...totals }, problems: [...problems], running: true });
 
         if (data.done || !data.processed) break;
@@ -583,13 +588,24 @@ const SettingsPage = () => {
               {fixReport.totals.skipped || 0} skipped · {fixReport.totals.error || 0} failed
             </p>
             {fixReport.problems.length > 0 && (
-              <ul className="list-disc pl-5 text-gray-700 max-h-40 overflow-auto mt-2">
-                {fixReport.problems.map((p) => (
-                  <li key={p.productId}>
-                    {p.title} ({p.store}) — {p.status}: {p.reason}
-                  </li>
-                ))}
-              </ul>
+              <>
+                {fixReport.problems.some((p) => p.status === "error") && (
+                  <p className="text-[13px] text-gray-500 mt-2">
+                    Failures are listed first. &ldquo;Skipped&rdquo; is expected and usually means
+                    the shop has no Shopify of its own, or the product has no real brand.
+                  </p>
+                )}
+                <ul className="list-disc pl-5 text-gray-700 max-h-40 overflow-auto mt-2">
+                  {fixReport.problems.map((p) => (
+                    <li
+                      key={p.productId}
+                      className={p.status === "error" ? "text-red-600 font-medium" : undefined}
+                    >
+                      {p.title} ({p.store}) — {p.status}: {p.reason}
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
           </div>
         )}
