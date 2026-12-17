@@ -29,6 +29,13 @@ export const ADMIN_NOTIFY = {
   storeSubmitted: true,
   /** A shop's subscription ended or its payment failed. */
   subscriptionProblem: true,
+  /**
+   * New products reached Shopify without their brand, so they would not appear
+   * under it. Raised by the daily brand watch, and only when it finds
+   * something - this one should never fire, and firing means something changed
+   * in how products are sent to Shopify.
+   */
+  brandDrift: true,
 };
 
 /**

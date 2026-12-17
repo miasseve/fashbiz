@@ -529,8 +529,16 @@ const SettingsPage = () => {
         )}
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+      <div
+        id="brand-check"
+        className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 scroll-mt-[90px]"
+      >
         <h3 className="text-2xl font-bold text-gray-900 mb-1">Brand Check</h3>
+        <p className="text-md text-gray-600 mb-3 bg-gray-50 border border-gray-200 rounded-lg p-3">
+          You do not need to run this. Every morning Ree checks the products uploaded in the last
+          two days, puts right any that reached Shopify without their brand, and only tells you if
+          it found something. This is here for when you want to look yourself.
+        </p>
         <p className="text-md text-gray-600 mb-4">
           For a product to appear under its brand on a shop&rsquo;s website, Shopify needs the
           brand written on the product. Older Ree uploads wrote the shop&rsquo;s name instead, so
