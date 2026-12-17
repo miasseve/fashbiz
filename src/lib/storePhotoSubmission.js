@@ -1,6 +1,6 @@
 import User from "@/models/User";
 import PendingStorePhoto from "@/models/PendingStorePhoto";
-import Notification from "@/models/Notification";
+import { notifyAdmins } from "@/lib/adminNotifications";
 
 /** Only Ree's own Cloudinary, and only https: the url goes on a public page. */
 export function isOwnCloudinaryUrl(value) {
@@ -76,25 +76,15 @@ export async function recordStorePhoto({ storeId, url, publicId = "", submittedB
     submittedBy: safeSubmittedBy,
   });
 
-  // Tell the admins something is waiting. Best-effort: a notification that
-  // fails must not lose the submission itself, which is the valuable part.
-  try {
-    const admins = await User.find({ role: { $in: ["admin", "developer"] } })
-      .select("_id")
-      .lean();
-    if (admins.length) {
-      await Notification.insertMany(
-        admins.map((admin) => ({
-          userId: admin._id,
-          type: "system",
-          title: "New shop front photo to review",
-          message: `Someone sent a new photo for ${store.storename}. The current one is still showing until you accept it.`,
-        })),
-      );
-    }
-  } catch (notifyError) {
-    console.error("Pending storefront photo: notification failed:", notifyError);
-  }
+  // Tell the admins something is waiting. Best-effort inside notifyAdmins: a
+  // notification that fails must not lose the submission, which is the
+  // valuable part.
+  await notifyAdmins({
+    event: "photoWaiting",
+    link: "/admin/settings#photos-waiting",
+    title: "New shop front photo to review",
+    message: `Someone sent a new photo for ${store.storename}. The current one is still showing until you accept it.`,
+  });
 
   return { ok: true, status: "pending", pendingId: String(pending._id) };
 }

@@ -21,6 +21,11 @@ const NotificationSchema = new mongoose.Schema(
     },
     title: { type: String, required: true },
     message: { type: String, default: "" },
+    // Where this notification should take you, when it has somewhere to go —
+    // e.g. an admin's "photo waiting" points at the review queue in Settings.
+    // Optional and empty by default: the store dashboard's bell predates this
+    // and ignores it, so nothing it shows changes.
+    link: { type: String, default: "" },
     isRead: { type: Boolean, default: false, index: true },
     orderDetails: {
       shopifyOrderId: { type: String },

@@ -252,7 +252,12 @@ const SettingsPage = () => {
         )}
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+      {/* The notification bell's "photo waiting" links straight here, so it
+          needs a target to scroll to. scroll-mt clears the sticky header. */}
+      <div
+        id="photos-waiting"
+        className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 scroll-mt-[90px]"
+      >
         <h3 className="text-2xl font-bold text-gray-900 mb-1">
           Photos Waiting for You
           {pending.length > 0 && (

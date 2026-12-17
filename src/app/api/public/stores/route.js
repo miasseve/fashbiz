@@ -6,6 +6,7 @@ import crypto from "crypto";
 import { normalizeName, makeUnclaimedEmail, addressesConflict } from "@/lib/storeMatching";
 import { requireApiKey, handlePreflight } from "@/lib/apiKeyMiddleware";
 import { serializePublicStore, PUBLIC_STORE_FIELDS } from "@/lib/publicStoreSerializer";
+import { notifyAdmins } from "@/lib/adminNotifications";
 
 export async function OPTIONS() {
   return handlePreflight();
@@ -183,6 +184,16 @@ export async function POST(req) {
     });
 
     await doc.save();
+
+    // A shopper added this shop from the app or the Discover website, so it
+    // arrives unverified with a stubbed CVR and no real owner. Somebody has to
+    // look at it, which is exactly what the bell is for.
+    await notifyAdmins({
+      event: "storeSubmitted",
+      link: "/admin/stores-users",
+      title: "New shop added from the app",
+      message: `${storename}${[address, city].filter(Boolean).length ? ` - ${[address, city].filter(Boolean).join(", ")}` : ""}. It is unverified until you check it.`,
+    });
 
     return Response.json(
       { ok: true, status: "pending_verification", storeId: String(doc._id) },
