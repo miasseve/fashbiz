@@ -20,6 +20,7 @@ import { sendResetPasswordEmail } from "@/mails/forgotPassword";
 import ActiveUser from "@/models/Activeuser";
 import { transferGuestProducts } from "@/actions/productActions";
 import { normalizeName, isUnclaimedEmail } from "@/lib/storeMatching";
+import { notifyAdmins } from "@/lib/adminNotifications";
 
 export async function registerUser(data) {
   try {
@@ -60,6 +61,10 @@ export async function registerUser(data) {
     // (more than one match) is left alone rather than guessed at; an admin
     // can sort that out via the store reassignment tools instead.
     let savedUser = null;
+    // Whether this signup took over a shop an admin had already listed, rather
+    // than creating a new one. The admins are told either way, but which of the
+    // two happened is the useful part.
+    let claimedUnclaimed = false;
     if (role === "store") {
       const unclaimedStores = await User.find({ role: "store" })
         .select("_id storename businessNumber email")
@@ -91,6 +96,7 @@ export async function registerUser(data) {
           },
           { new: true },
         );
+        claimedUnclaimed = true;
       }
     }
 
@@ -138,6 +144,19 @@ export async function registerUser(data) {
         console.error("[registerUser] Guest product transfer error:", transferErr.message);
       }
     }
+
+    // Tell the admins somebody signed up. A claim means an unclaimed listing
+    // now has its real owner; a new account may still need checking. Either
+    // way the admin used to find out only by noticing a new row on the Stores
+    // screen. notifyAdmins never throws, so a registration cannot fail here.
+    await notifyAdmins({
+      event: "storeSignup",
+      link: "/admin/stores-users",
+      title: claimedUnclaimed ? "A shop claimed its listing" : `New ${role} signed up`,
+      message: claimedUnclaimed
+        ? `${storename} has been claimed by its owner and is now verified.`
+        : `${storename || `${firstname || ""} ${lastname || ""}`.trim() || email} registered as a ${role}.`,
+    });
 
     return { status: 200, data: JSON.stringify(savedUser) };
   } catch (error) {

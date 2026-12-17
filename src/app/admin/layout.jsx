@@ -10,6 +10,7 @@ import { Button } from "@heroui/react";
 import { SessionProvider } from "next-auth/react";
 import { LuLogOut } from "react-icons/lu";
 import { usePathname } from "next/navigation";
+import AdminNotificationBell from "@/components/AdminNotificationBell";
 
 const AdminLayout = ({ children }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -103,15 +104,24 @@ const AdminLayout = ({ children }) => {
               <GiHamburgerMenu size={25} />
             </button>
 
-            <div className="cursor-pointer">
-              <Button
-                isLoading={loading}
-                className="danger-btn"
-                onPress={handleLogout}
-              >
-                {loading ? "" : <LuLogOut />}
-                Logout
-              </Button>
+            <div className="flex items-center gap-2 sm:gap-3">
+              {/* The admin had no bell at all, so things waiting for a decision
+                  - a shop front photo sent for review, a new shop to check -
+                  were only ever found by opening the right screen and
+                  scrolling. The notifications themselves were already being
+                  written; nothing was showing them. */}
+              <AdminNotificationBell />
+
+              <div className="cursor-pointer">
+                <Button
+                  isLoading={loading}
+                  className="danger-btn"
+                  onPress={handleLogout}
+                >
+                  {loading ? "" : <LuLogOut />}
+                  Logout
+                </Button>
+              </div>
             </div>
           </Card>
 

@@ -18,6 +18,7 @@ import {
   bulkRemoveShopifyProducts,
 } from "@/actions/shopifyAction";
 import { applyBrandingToThemeForUser } from "@/actions/shopifyThemeActions";
+import { notifyAdmins } from "@/lib/adminNotifications";
 import { registerShopifyWebhooks } from "@/actions/shopifyWebhookActions";
 
 // Initialize Stripe with your secret key
@@ -474,6 +475,15 @@ export async function POST(req, res) {
         console.error("Bulk Shopify remove on cancel failed:", err.message),
       );
 
+      await notifyAdmins({
+        event: "subscriptionProblem",
+        link: "/admin/stores-users",
+        title: "A shop's subscription ended",
+        message: `${user.storename || user.email} is no longer subscribed${
+          wasActive ? " and their products have been archived" : ""
+        }.`,
+      });
+
       break;
     }
 
@@ -494,6 +504,12 @@ export async function POST(req, res) {
           console.warn(
             `Invoice payment failed for user ${user.email} (customer ${customerId}), subscription marked past_due`
           );
+          await notifyAdmins({
+            event: "subscriptionProblem",
+            link: "/admin/stores-users",
+            title: "A shop's payment failed",
+            message: `${user.storename || user.email} could not be charged. Stripe will retry, but they may need chasing.`,
+          });
         } else {
           console.warn(
             `invoice.payment_failed: no user found for customer ${customerId}`
