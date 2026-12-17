@@ -550,7 +550,9 @@ const SettingsPage = () => {
             disabled={brandBusy || fixBusy || !brandReport}
             className="flex items-center gap-2 text-md font-semibold border border-gray-300 px-5 py-2.5 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
           >
-            {fixBusy ? <Spinner size="sm" /> : null}
+            {/* Only this button's own spinner. Showing `fixBusy` on both made
+                a dry run look as though it had started the real repair too. */}
+            {fixBusy && fixReport?.dryRun ? <Spinner size="sm" /> : null}
             Dry run
           </button>
           <button
@@ -559,7 +561,7 @@ const SettingsPage = () => {
             disabled={brandBusy || fixBusy || !brandReport}
             className="flex items-center gap-2 bg-gray-900 text-white text-md font-semibold px-5 py-2.5 rounded-lg hover:bg-gray-700 disabled:opacity-50 transition-colors"
           >
-            {fixBusy ? <Spinner size="sm" color="white" /> : null}
+            {fixBusy && fixReport && !fixReport.dryRun ? <Spinner size="sm" color="white" /> : null}
             Fix them
           </button>
         </div>
@@ -595,14 +597,20 @@ const SettingsPage = () => {
         {brandReport && (
           <div className="border border-gray-200 rounded-lg p-4 text-md">
             <p className="font-semibold mb-2">
-              {brandReport.counts.uploadedBeforeFixWithRealBrand} product(s) uploaded before the
-              fix could be affected
+              {brandReport.counts.fixable} product(s) can actually be fixed
               {brandReport.estimatedNeedingFix != null &&
-                ` — around ${brandReport.estimatedNeedingFix} of them probably still need it`}
+                ` — around ${brandReport.estimatedNeedingFix} of them still need it`}
               .
             </p>
             <p className="text-gray-600 mb-3">
-              {brandReport.counts.storesAffected} shop(s) ·{" "}
+              {brandReport.counts.uploadedBeforeFixWithRealBrand} old product(s) have a brand
+              across {brandReport.counts.storesAffected} shop(s), but{" "}
+              <strong>{brandReport.counts.onBaseStore} of them sit on Ree&rsquo;s own shop</strong>{" "}
+              because those shops have no Shopify of their own. Brand tags are deliberately never
+              written there, so those cannot be repaired and are not counted above. Only{" "}
+              {brandReport.counts.storesWithOwnShopify} shop(s) have their own Shopify.
+            </p>
+            <p className="text-gray-600 mb-3">
               {brandReport.counts.uploadedAfterFix} uploaded since the fix are already fine ·
               checked {brandReport.sample.checked} for real:{" "}
               {brandReport.sample.tally["needs-fixing"] || 0} need it,{" "}
@@ -617,6 +625,11 @@ const SettingsPage = () => {
                   {brandReport.stores.map((s) => (
                     <li key={s.storeId}>
                       {s.storeName} — {s.count}
+                      {s.ownShopify ? (
+                        <span className="text-green-700 font-semibold"> · own Shopify, fixable</span>
+                      ) : (
+                        <span className="text-gray-400"> · on Ree&rsquo;s shop, cannot fix</span>
+                      )}
                     </li>
                   ))}
                 </ul>
