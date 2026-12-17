@@ -1442,6 +1442,76 @@ export function isRealBrandName(brand) {
   return Boolean(realBrandName(brand));
 }
 
+/**
+ * Puts the brand onto one product that was uploaded before BRAND_AS_VENDOR,
+ * so it can reach its brand collection. Exactly what editing the product in
+ * Ree already does - the same two writes, the same helpers - with everything
+ * else an edit touches left out.
+ *
+ * It writes TWO things and nothing else:
+ *   - `vendor`, the only field in the productUpdate input besides the id, so
+ *     Shopify leaves title, price, photos, description and stock untouched;
+ *   - the brand as a tag, through the additive tagsAdd mutation, which cannot
+ *     remove a tag the product already has.
+ *
+ * It reads the product first and does nothing at all when the brand is already
+ * there, which is what makes a second run safe and a half-finished run
+ * resumable.
+ *
+ * @returns {Promise<{status:"fixed"|"already-correct"|"skipped"|"error", reason?:string, from?:string, to?:string}>}
+ */
+export async function repairProductBrand(shopifyProductId, brand, storeConfig, { dryRun = false } = {}) {
+  const real = realBrandName(brand);
+  if (!shopifyProductId) return { status: "skipped", reason: "no Shopify product id" };
+  if (!real) return { status: "skipped", reason: "no real brand to write" };
+  // Same guard as addProductTags: without a connected store this would write
+  // to Ree's own base shop instead of the shop that owns the product.
+  if (!storeConfig) return { status: "skipped", reason: "no connected Shopify store" };
+
+  const before = await getShopifyProductBrandInfo(shopifyProductId, storeConfig);
+  if (!before) return { status: "error", reason: "could not read the product from Shopify" };
+  if (brandInfoIsCorrect(before, real)) {
+    return { status: "already-correct", from: before.vendor, to: real };
+  }
+
+  if (dryRun) return { status: "fixed", from: before.vendor, to: real, reason: "dry run" };
+
+  try {
+    const { client } = buildShopifyClient(storeConfig);
+
+    const response = await client.post("", {
+      query: `
+        mutation productUpdate($input: ProductInput!) {
+          productUpdate(input: $input) { userErrors { field message } }
+        }
+      `,
+      // id and vendor only. Any field left out of a ProductInput is left as it
+      // is, so nothing else about the product can change here.
+      variables: { input: { id: shopifyProductId, vendor: real } },
+    });
+
+    const userErrors = response.data?.data?.productUpdate?.userErrors ?? [];
+    if (response.data?.errors?.length || userErrors.length) {
+      const reason = [
+        ...(response.data?.errors ?? []).map((e) => e.message),
+        ...userErrors.map((e) => e.message),
+      ].join("; ");
+      return { status: "error", reason: reason || "productUpdate failed" };
+    }
+
+    const tagResult = await addProductTags(shopifyProductId, [real], storeConfig);
+    if (tagResult?.status === "error") {
+      // The vendor is already written, which is the half that matters most for
+      // the collection rules. Reported rather than hidden; a re-run finishes it.
+      return { status: "error", reason: `vendor set, tag failed: ${tagResult.reason}` };
+    }
+
+    return { status: "fixed", from: before.vendor, to: real };
+  } catch (error) {
+    return { status: "error", reason: error.message || "unknown error" };
+  }
+}
+
 export async function getShopifyProductStorefrontUrl(shopifyProductId, storeConfig) {
   try {
     if (!shopifyProductId) return null;

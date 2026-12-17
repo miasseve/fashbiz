@@ -98,6 +98,68 @@ const SettingsPage = () => {
     }
   };
 
+  // The repair runs in batches because each product is two Shopify calls and a
+  // route is stopped at 60 seconds. The loop lives here rather than on the
+  // server for the same reason: each batch is its own short request.
+  const [fixBusy, setFixBusy] = useState(false);
+  const [fixReport, setFixReport] = useState(null);
+
+  const runBrandFix = async (dryRun) => {
+    if (
+      !dryRun &&
+      !confirm(
+        "Write the brand onto these products in the shops' live Shopify stores?\n\nOnly two things change per product: the vendor becomes the brand, and the brand is added as a tag. Title, price, photos, description and stock are not touched. Nothing is written to Ree.",
+      )
+    ) {
+      return;
+    }
+
+    setFixBusy(true);
+    const totals = { fixed: 0, "already-correct": 0, skipped: 0, error: 0 };
+    const problems = [];
+    let cursor = null;
+    let batches = 0;
+
+    try {
+      // Bounded so a bug upstream can never spin here forever: 114 products at
+      // 20 a batch is 6 runs, and 40 is far beyond any real total.
+      while (batches < 40) {
+        const res = await fetch("/api/admin/brand-backfill/apply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cursor, dryRun }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Repair failed");
+
+        batches += 1;
+        for (const [k, v] of Object.entries(data.tally || {})) {
+          totals[k] = (totals[k] || 0) + v;
+        }
+        problems.push(
+          ...(data.results || []).filter((r) => r.status === "error" || r.status === "skipped"),
+        );
+        setFixReport({ dryRun, totals: { ...totals }, problems: [...problems], running: true });
+
+        if (data.done || !data.processed) break;
+        cursor = data.nextCursor;
+      }
+
+      setFixReport({ dryRun, totals, problems, running: false });
+      toast.success(
+        dryRun
+          ? `Dry run: ${totals.fixed || 0} product(s) would be fixed. Nothing was written.`
+          : `Done. ${totals.fixed || 0} product(s) fixed.`,
+      );
+      runBrandCheck();
+    } catch (error) {
+      setFixReport({ dryRun, totals, problems, running: false, failed: error.message });
+      toast.error(error.message || "Repair failed");
+    } finally {
+      setFixBusy(false);
+    }
+  };
+
   const runStorefrontImport = async (apply) => {
     if (apply && !confirm("Set these shop front photos on the live stores? Only the shop front photo is changed.")) return;
     setShopBusy(true);
@@ -482,7 +544,53 @@ const SettingsPage = () => {
             {brandBusy ? <Spinner size="sm" /> : null}
             Check
           </button>
+          <button
+            type="button"
+            onClick={() => runBrandFix(true)}
+            disabled={brandBusy || fixBusy || !brandReport}
+            className="flex items-center gap-2 text-md font-semibold border border-gray-300 px-5 py-2.5 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
+          >
+            {fixBusy ? <Spinner size="sm" /> : null}
+            Dry run
+          </button>
+          <button
+            type="button"
+            onClick={() => runBrandFix(false)}
+            disabled={brandBusy || fixBusy || !brandReport}
+            className="flex items-center gap-2 bg-gray-900 text-white text-md font-semibold px-5 py-2.5 rounded-lg hover:bg-gray-700 disabled:opacity-50 transition-colors"
+          >
+            {fixBusy ? <Spinner size="sm" color="white" /> : null}
+            Fix them
+          </button>
         </div>
+
+        {fixReport && (
+          <div className="border border-gray-200 rounded-lg p-4 text-md mb-4">
+            <p className="font-semibold mb-1">
+              {fixReport.running
+                ? "Working…"
+                : fixReport.failed
+                  ? `Stopped: ${fixReport.failed}`
+                  : fixReport.dryRun
+                    ? "Dry run finished. Nothing was written."
+                    : "Finished."}
+            </p>
+            <p className="text-gray-600">
+              {fixReport.totals.fixed || 0} {fixReport.dryRun ? "would be fixed" : "fixed"} ·{" "}
+              {fixReport.totals["already-correct"] || 0} already correct ·{" "}
+              {fixReport.totals.skipped || 0} skipped · {fixReport.totals.error || 0} failed
+            </p>
+            {fixReport.problems.length > 0 && (
+              <ul className="list-disc pl-5 text-gray-700 max-h-40 overflow-auto mt-2">
+                {fixReport.problems.map((p) => (
+                  <li key={p.productId}>
+                    {p.title} ({p.store}) — {p.status}: {p.reason}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         {brandReport && (
           <div className="border border-gray-200 rounded-lg p-4 text-md">
