@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { IoNotifications, IoMailUnreadOutline, IoMailOpenOutline } from "react-icons/io5";
 import { IoMdClose } from "react-icons/io";
 import { FiTrash2, FiArrowRight } from "react-icons/fi";
@@ -36,6 +37,45 @@ const AdminNotificationBell = () => {
   const [activity, setActivity] = useState(null);
   const [loading, setLoading] = useState(false);
   const containerRef = useRef(null);
+  const buttonRef = useRef(null);
+  const panelRef = useRef(null);
+
+  // The panel is rendered into <body>, not here, so it cannot be clipped.
+  // The admin header it sits in is `overflow-hidden` with a fixed h-[71px],
+  // and the page body around it is `overflow-y-scroll`, so a panel positioned
+  // inside the header was cut off at 71px - only its title bar was visible.
+  // Rendering it in a portal and placing it from the button's own position on
+  // screen takes every ancestor's overflow out of the question.
+  const [mounted, setMounted] = useState(false);
+  const [anchor, setAnchor] = useState(null);
+  // Below Tailwind's `sm`, the panel covers the screen as it does on the store
+  // dashboard; above it, it hangs under the bell. Tracked in JS rather than by
+  // a responsive class because the position itself is an inline style, and the
+  // two have to agree about which layout is in use.
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const mq = window.matchMedia("(max-width: 639px)");
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  const placePanel = useCallback(() => {
+    const box = buttonRef.current?.getBoundingClientRect();
+    if (!box) return;
+    const top = box.bottom + 8;
+    setAnchor({
+      top,
+      // Never off the right edge on a narrow desktop window.
+      right: Math.max(8, window.innerWidth - box.right),
+      // Never past the bottom of the window, so the list can always scroll
+      // to its end rather than disappearing below the fold.
+      maxHeight: Math.max(220, Math.min(560, window.innerHeight - top - 16)),
+    });
+  }, []);
 
   // null until the first poll. That first poll records whatever is already
   // there as seen, so opening the admin panel with old unread notifications
@@ -126,15 +166,28 @@ const AdminNotificationBell = () => {
 
   useEffect(() => {
     if (!isOpen) return;
+    // The panel is in a portal, so "outside" has to mean outside BOTH the bell
+    // and the panel - containerRef alone no longer contains it.
     const onClickOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) setIsOpen(false);
+      if (containerRef.current?.contains(e.target)) return;
+      if (panelRef.current?.contains(e.target)) return;
+      setIsOpen(false);
     };
+    // Keep it under the bell if the window moves beneath it.
+    const reposition = () => placePanel();
     document.addEventListener("mousedown", onClickOutside);
-    return () => document.removeEventListener("mousedown", onClickOutside);
-  }, [isOpen]);
+    window.addEventListener("resize", reposition);
+    window.addEventListener("scroll", reposition, true);
+    return () => {
+      document.removeEventListener("mousedown", onClickOutside);
+      window.removeEventListener("resize", reposition);
+      window.removeEventListener("scroll", reposition, true);
+    };
+  }, [isOpen, placePanel]);
 
   const handleOpen = () => {
     const next = !isOpen;
+    if (next) placePanel();
     setIsOpen(next);
     if (next) (tab === "needs" ? fetchNotifications : fetchActivity)();
   };
@@ -218,6 +271,7 @@ const AdminNotificationBell = () => {
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={buttonRef}
         onClick={handleOpen}
         aria-label={unreadCount > 0 ? `${unreadCount} notifications need you` : "Notifications"}
         className={`relative p-2 rounded-lg hover:bg-gray-100 transition-colors ${
@@ -232,13 +286,27 @@ const AdminNotificationBell = () => {
         )}
       </button>
 
-      {isOpen && (
+      {isOpen && mounted && createPortal(
         <>
           <div
-            className="fixed inset-0 bg-black/30 z-[99] sm:hidden"
+            className="fixed inset-0 bg-black/30 z-[9998] sm:hidden"
             onClick={() => setIsOpen(false)}
           />
-          <div className="fixed inset-0 z-[100] sm:absolute sm:inset-auto sm:right-0 sm:top-12 sm:w-[440px] sm:max-h-[560px] bg-white sm:rounded-xl sm:shadow-2xl sm:border sm:border-gray-200 overflow-hidden flex flex-col">
+          <div
+            ref={panelRef}
+            // Full screen on a phone; under the bell on a desktop, placed from
+            // the button's own position because the panel is no longer inside
+            // it. The z-index clears the admin header's own stacking (z-50).
+            style={
+              isMobile || !anchor
+                ? undefined
+                : { top: anchor.top, right: anchor.right, width: 440, maxHeight: anchor.maxHeight }
+            }
+            className={`fixed z-[9999] bg-white overflow-hidden flex flex-col ${
+              isMobile || !anchor
+                ? "inset-0"
+                : "rounded-xl shadow-2xl border border-gray-200"
+            }`}>
             <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between shrink-0">
               <h3 className="font-bold text-[16px]">Notifications</h3>
               <div className="flex items-center gap-1">
@@ -261,7 +329,10 @@ const AdminNotificationBell = () => {
               {tabButton("activity", "Activity", 0)}
             </div>
 
-            <div className="overflow-y-auto flex-1 sm:max-h-[430px] bg-white">
+            {/* No fixed height: the panel's own maxHeight decides how tall it
+                is, and this fills whatever is left under the tabs. A second
+                height here used to fight it. */}
+            <div className="overflow-y-auto flex-1 min-h-0 bg-white">
               {loading ? (
                 <div className="py-10 text-center text-gray-400 text-[15px]">Loading…</div>
               ) : tab === "needs" ? (
@@ -387,7 +458,8 @@ const AdminNotificationBell = () => {
               )}
             </div>
           </div>
-        </>
+        </>,
+        document.body,
       )}
     </div>
   );
