@@ -1389,6 +1389,59 @@ async function publishProductToFacebookInstagram(shopifyProductGid, storeConfig)
 }
 
 // GET SHOPIFY PRODUCT STOREFRONT URL
+/**
+ * What a product currently carries on Shopify for brand browsing: its vendor
+ * and its tags. Read-only, and used by the brand backfill preview to report
+ * what is really there rather than infer it from when the product was made.
+ *
+ * Returns null when the product cannot be read at all (no id, no usable
+ * Shopify connection, or the product is gone), which the caller reports as
+ * "could not check" rather than treating as a product needing repair.
+ */
+export async function getShopifyProductBrandInfo(shopifyProductId, storeConfig) {
+  try {
+    if (!shopifyProductId) return null;
+    const { client } = buildShopifyClient(storeConfig);
+
+    const response = await client.post("", {
+      query: `
+        query getProductBrand($id: ID!) {
+          product(id: $id) { vendor tags }
+        }
+      `,
+      variables: { id: shopifyProductId },
+    });
+
+    const product = response.data?.data?.product;
+    if (!product) return null;
+
+    return {
+      vendor: String(product.vendor ?? ""),
+      tags: Array.isArray(product.tags) ? product.tags.map(String) : [],
+    };
+  } catch (error) {
+    console.error("[Shopify] Could not read product brand info:", error.message);
+    return null;
+  }
+}
+
+/**
+ * Whether a product already carries its brand the way brand collections need.
+ * Exported so the backfill preview and the repair itself agree on one rule.
+ */
+export function brandInfoIsCorrect(info, brand) {
+  const real = realBrandName(brand);
+  if (!real || !info) return false;
+  const vendorOk = info.vendor.trim().toLowerCase() === real.toLowerCase();
+  const tagOk = info.tags.some((t) => t.trim().toLowerCase() === real.toLowerCase());
+  return vendorOk && tagOk;
+}
+
+/** Exposed for the backfill preview, so "a real brand" means one thing only. */
+export function isRealBrandName(brand) {
+  return Boolean(realBrandName(brand));
+}
+
 export async function getShopifyProductStorefrontUrl(shopifyProductId, storeConfig) {
   try {
     if (!shopifyProductId) return null;

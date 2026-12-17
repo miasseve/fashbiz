@@ -76,6 +76,28 @@ const SettingsPage = () => {
   const [shopBusy, setShopBusy] = useState(false);
   const [shopReport, setShopReport] = useState(null);
 
+  // Brand check. Read-only on purpose: it reports what is wrong and leaves
+  // deciding what to do about it to a separate step that does not exist yet.
+  const [brandBusy, setBrandBusy] = useState(false);
+  const [brandReport, setBrandReport] = useState(null);
+
+  const runBrandCheck = async () => {
+    setBrandBusy(true);
+    try {
+      const res = await fetch("/api/admin/brand-backfill/preview?sample=12");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Check failed");
+      setBrandReport(data);
+      toast.success(
+        `${data.counts.uploadedBeforeFixWithRealBrand} product(s) could be affected across ${data.counts.storesAffected} shop(s)`,
+      );
+    } catch (error) {
+      toast.error(error.message || "Check failed");
+    } finally {
+      setBrandBusy(false);
+    }
+  };
+
   const runStorefrontImport = async (apply) => {
     if (apply && !confirm("Set these shop front photos on the live stores? Only the shop front photo is changed.")) return;
     setShopBusy(true);
@@ -435,6 +457,93 @@ const SettingsPage = () => {
                   </li>
                 ))}
               </ul>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+        <h3 className="text-2xl font-bold text-gray-900 mb-1">Brand Check</h3>
+        <p className="text-md text-gray-600 mb-4">
+          For a product to appear under its brand on a shop&rsquo;s website, Shopify needs the
+          brand written on the product. Older Ree uploads wrote the shop&rsquo;s name instead, so
+          they show up under no brand at all. That was fixed on 8 December, but only for uploads
+          made since. This checks how many older products are still affected.{" "}
+          <strong>It only looks. Nothing is changed, in Ree or in Shopify.</strong>
+        </p>
+
+        <div className="flex gap-2 mb-4">
+          <button
+            type="button"
+            onClick={runBrandCheck}
+            disabled={brandBusy}
+            className="flex items-center gap-2 text-md font-semibold border border-gray-300 px-5 py-2.5 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
+          >
+            {brandBusy ? <Spinner size="sm" /> : null}
+            Check
+          </button>
+        </div>
+
+        {brandReport && (
+          <div className="border border-gray-200 rounded-lg p-4 text-md">
+            <p className="font-semibold mb-2">
+              {brandReport.counts.uploadedBeforeFixWithRealBrand} product(s) uploaded before the
+              fix could be affected
+              {brandReport.estimatedNeedingFix != null &&
+                ` — around ${brandReport.estimatedNeedingFix} of them probably still need it`}
+              .
+            </p>
+            <p className="text-gray-600 mb-3">
+              {brandReport.counts.storesAffected} shop(s) ·{" "}
+              {brandReport.counts.uploadedAfterFix} uploaded since the fix are already fine ·
+              checked {brandReport.sample.checked} for real:{" "}
+              {brandReport.sample.tally["needs-fixing"] || 0} need it,{" "}
+              {brandReport.sample.tally["already-correct"] || 0} already correct,{" "}
+              {brandReport.sample.tally["could-not-check"] || 0} could not be checked
+            </p>
+
+            {brandReport.stores.length > 0 && (
+              <>
+                <p className="font-semibold mb-1">By shop</p>
+                <ul className="list-disc pl-5 text-gray-700 max-h-40 overflow-auto mb-3">
+                  {brandReport.stores.map((s) => (
+                    <li key={s.storeId}>
+                      {s.storeName} — {s.count}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+
+            {brandReport.checked.length > 0 && (
+              <>
+                <p className="font-semibold mb-1">What we actually found on Shopify</p>
+                <ul className="pl-0 text-gray-700 max-h-56 overflow-auto space-y-1">
+                  {brandReport.checked.map((c) => (
+                    <li key={c.productId} className="border-b border-gray-100 pb-1">
+                      <span
+                        className={
+                          c.verdict === "needs-fixing"
+                            ? "text-red-600 font-semibold"
+                            : c.verdict === "already-correct"
+                              ? "text-green-700 font-semibold"
+                              : "text-gray-400 font-semibold"
+                        }
+                      >
+                        {c.verdict === "needs-fixing"
+                          ? "Needs it"
+                          : c.verdict === "already-correct"
+                            ? "Already fine"
+                            : "Can't check"}
+                      </span>{" "}
+                      — {c.title} ({c.store}): brand is &ldquo;{c.brandInRee}&rdquo;
+                      {c.vendorOnShopify !== undefined &&
+                        `, Shopify says "${c.vendorOnShopify || "(empty)"}"`}
+                      {c.detail ? ` — ${c.detail}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
           </div>
         )}
