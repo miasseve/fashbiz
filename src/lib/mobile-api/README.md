@@ -59,3 +59,21 @@ code, so the route accepts either name and 1.0.2 works without an App Store
 update. It answers 201 for a published and a held photograph alike, because
 1.0.2 counts anything but 200/201 as a failure - and a held photograph is not a
 lost one.
+
+## Telling the app to update
+
+`GET /v1/app-release` answers `{ latest, minimum, storeUrl }`. Public on
+purpose: it is read at launch, before anyone signs in, and a shopper on a build
+too old to sign in is exactly who most needs telling. `latest` may be `null`,
+meaning nothing is known - the app then says nothing rather than guessing.
+
+iOS has no mechanism for prompting an update (Android does; Apple has no
+equivalent), so the app has to compare versions and prompt itself. The point of
+doing it here is that Ree reads the live App Store version from Apple's own
+lookup for `com.lestores.app`, so a new release starts being offered the moment
+Apple approves it - nothing to bump, nobody to remind. `@/lib/appRelease` holds
+that, caches Apple's answer for half an hour, and carries two admin-set values
+from Settings: an override for when Apple's CDN lags, and `minimum`, which
+blocks older builds and is empty unless someone sets it.
+
+The app side is `features/client/application/app_release.dart`.

@@ -25,6 +25,58 @@ const SettingsPage = () => {
   const [hoursBusy, setHoursBusy] = useState(false);
   const [hoursReport, setHoursReport] = useState(null);
 
+  // What version of the iPhone app shoppers are told to run. Normally nothing
+  // to do here: Ree reads the live App Store version from Apple itself, so the
+  // prompt appears by itself when Apple approves a release. The two fields are
+  // for the exceptions - see @/lib/appRelease.
+  const [release, setRelease] = useState(null);
+  const [releaseBusy, setReleaseBusy] = useState(false);
+  const [overrideInput, setOverrideInput] = useState("");
+  const [minimumInput, setMinimumInput] = useState("");
+
+  const loadRelease = async (fresh = false) => {
+    setReleaseBusy(true);
+    try {
+      const res = await fetch(`/api/admin/app-release${fresh ? "?fresh=1" : ""}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not read the app version");
+      setRelease(data);
+      setOverrideInput(data.source === "override" ? data.latest || "" : "");
+      setMinimumInput(data.minimum || "");
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setReleaseBusy(false);
+    }
+  };
+
+  const saveRelease = async () => {
+    setReleaseBusy(true);
+    try {
+      const res = await fetch("/api/admin/app-release", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ latestOverride: overrideInput, minimum: minimumInput }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not save");
+      setRelease(data);
+      setOverrideInput(data.source === "override" ? data.latest || "" : "");
+      setMinimumInput(data.minimum || "");
+      toast.success("Saved. The app picks this up within a few minutes.");
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setReleaseBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    loadRelease();
+    // Read once when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Shop front photos sent from the Discover app for shops that already had
   // one. The first photo a shop gets goes live on its own; everything after
   // waits here, so nothing replaces a picture without someone agreeing to it.
@@ -527,6 +579,99 @@ const SettingsPage = () => {
             )}
           </div>
         )}
+      </div>
+
+      <div
+        id="app-version"
+        className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 scroll-mt-[90px]"
+      >
+        <h3 className="text-2xl font-bold text-gray-900 mb-1">iPhone App Version</h3>
+        <p className="text-md text-gray-600 mb-3 bg-gray-50 border border-gray-200 rounded-lg p-3">
+          You do not need to do anything here. Ree asks Apple what version is on the App Store, so
+          the moment Apple approves a release the app starts offering the update on its own. Nobody
+          has to be told.
+        </p>
+
+        <div className="border border-gray-200 rounded-lg p-4 text-md mb-4">
+          {release ? (
+            <>
+              <p className="mb-1">
+                <span className="text-gray-600">On the App Store:</span>{" "}
+                <strong>{release.appStoreVersion || "Apple did not answer"}</strong>
+              </p>
+              <p className="mb-1">
+                <span className="text-gray-600">Shoppers are offered:</span>{" "}
+                <strong>{release.latest || "nothing — the app stays quiet"}</strong>
+                {release.source === "override" && (
+                  <span className="text-gray-600"> (set by hand below)</span>
+                )}
+              </p>
+              <p>
+                <span className="text-gray-600">Oldest version still allowed:</span>{" "}
+                <strong>{release.minimum || "no limit — nobody is blocked"}</strong>
+              </p>
+            </>
+          ) : (
+            <p className="text-gray-600">Reading…</p>
+          )}
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 mb-4">
+          <div>
+            <label htmlFor="app-override" className="block text-md font-semibold mb-1">
+              Offer this version instead
+            </label>
+            <input
+              id="app-override"
+              type="text"
+              value={overrideInput}
+              onChange={(e) => setOverrideInput(e.target.value)}
+              placeholder="leave empty — use Apple"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-md"
+            />
+            <p className="text-sm text-gray-600 mt-1">
+              Only needed if Apple is slow to catch up after approving a release. Clear it
+              afterwards.
+            </p>
+          </div>
+          <div>
+            <label htmlFor="app-minimum" className="block text-md font-semibold mb-1">
+              Block anything older than
+            </label>
+            <input
+              id="app-minimum"
+              type="text"
+              value={minimumInput}
+              onChange={(e) => setMinimumInput(e.target.value)}
+              placeholder="leave empty — block nobody"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-md"
+            />
+            <p className="text-sm text-gray-600 mt-1">
+              Shoppers on an older version cannot use the app until they update. Only for a build
+              that is genuinely broken — leave this empty otherwise.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => loadRelease(true)}
+            disabled={releaseBusy}
+            className="flex items-center gap-2 text-md font-semibold border border-gray-300 px-5 py-2.5 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
+          >
+            {releaseBusy ? <Spinner size="sm" /> : null}
+            Check Apple now
+          </button>
+          <button
+            type="button"
+            onClick={saveRelease}
+            disabled={releaseBusy}
+            className="flex items-center gap-2 bg-gray-900 text-white text-md font-semibold px-5 py-2.5 rounded-lg hover:bg-gray-700 disabled:opacity-50 transition-colors"
+          >
+            Save
+          </button>
+        </div>
       </div>
 
       <div

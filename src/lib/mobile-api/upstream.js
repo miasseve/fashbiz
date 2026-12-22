@@ -11,6 +11,10 @@ export function upstreamRequest(route) {
             return { method: "GET", path: `/api/public/products/${q(route.id)}` };
         case "stores":
             return { method: "GET", path: "/api/public/stores" };
+        case "appRelease":
+            // What version of the app is current. Read on the launch path, so
+            // Ree answers it from a cache rather than asking Apple each time.
+            return { method: "GET", path: "/api/public/app-release" };
         case "store":
             return { method: "GET", path: `/api/public/stores/${q(route.id)}` };
         case "authExchange":

@@ -238,6 +238,35 @@ export function createApp(config, fetcher = fetch, options = {}) {
         c.header("cache-control", "public, max-age=60, s-maxage=300");
         return c.json({ store: withPhoto });
     });
+    /**
+     * What version of the app is current, so the app can offer an update.
+     *
+     * Deliberately public: it is read at launch, before anyone has signed in,
+     * and a shopper on a build too old to sign in is exactly who most needs
+     * telling. Whitelisted like everything else - two version strings and the
+     * App Store link, nothing from Ree passed through unread.
+     *
+     * Answers 200 with `latest: null` when nothing is known rather than an
+     * error: "no update to offer" is a normal answer, and the app treats it as
+     * "say nothing".
+     */
+    app.get("/v1/app-release", async (c) => {
+        const result = await upstream({ kind: "appRelease" });
+        if (!result.ok)
+            return failUpstream(c, result.error);
+        const body = result.body;
+        const version = (value) => typeof value === "string" && /^\d{1,4}(\.\d{1,4}){0,3}$/.test(value.trim())
+            ? value.trim()
+            : null;
+        c.header("cache-control", "public, max-age=300, s-maxage=900");
+        return c.json({
+            latest: version(body?.latest),
+            minimum: version(body?.minimum) ?? "",
+            storeUrl: typeof body?.storeUrl === "string" && body.storeUrl.startsWith("https://apps.apple.com/")
+                ? body.storeUrl
+                : "https://apps.apple.com/app/id6833872302",
+        });
+    });
     registerAuthRoutes(app, config, sessions, upstream);
     registerMemberRoutes(app, config, sessions, upstream, storefronts);
     // Every known path answers any other method with 405, never 404.
@@ -246,6 +275,7 @@ export function createApp(config, fetcher = fetch, options = {}) {
         "/v1/products/:id",
         "/v1/stores",
         "/v1/stores/:id",
+        "/v1/app-release",
         "/v1/auth/start",
         "/v1/auth/callback/:state",
         "/v1/auth/exchange",
