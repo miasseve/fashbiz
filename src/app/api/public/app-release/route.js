@@ -22,15 +22,21 @@ export async function GET(request) {
 
   try {
     const release = await getAppRelease();
-    // Short, and shared: the answer is the same for every shopper, and a stale
-    // minute here is harmless next to a database read per app launch.
+    // Never `public`, never `s-maxage`. This route is gated by the API key, and
+    // on Vercel a publicly cacheable response is held at the edge and served to
+    // anyone who asks - which is exactly what happened on the first deploy:
+    // the BFF's authenticated call was cached, and a request with no key at all
+    // got a 200 off the CDN. A key that can be skipped by arriving second is
+    // not a key. Nothing is lost by this: the Apple lookup is already cached
+    // for half an hour in-process by @/lib/appRelease, and the BFF route in
+    // front of this does the public caching.
     return NextResponse.json(
       {
         latest: release.latest,
         minimum: release.minimum,
         storeUrl: release.storeUrl,
       },
-      { headers: { "cache-control": "public, max-age=300, s-maxage=900" } },
+      { headers: { "cache-control": "no-store" } },
     );
   } catch (error) {
     console.error("App release error:", error);
