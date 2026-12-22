@@ -1,6 +1,9 @@
 import { auth } from "@/auth";
 import dbConnect from "@/lib/db";
 import User from "@/models/User";
+// Shared with the single-shop lookup on the store page, so the address
+// handling below only exists once - see @/lib/storeGeocode.
+import { geocodeStore, sleep, NOMINATIM_DELAY_MS } from "@/lib/storeGeocode";
 
 // Give this more room than the Vercel default (10s) — a store can need
 // several sequential geocode attempts (see buildQueryVariants), each
@@ -14,79 +17,6 @@ export const maxDuration = 60;
 // shared IP getting rate-limited. The admin page calls this repeatedly
 // (passing back `afterId`) to work through however many stores are waiting.
 const BATCH_SIZE = 4;
-const NOMINATIM_DELAY_MS = 1100;
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function geocodeAddress(query) {
-  try {
-    const url = new URL("https://nominatim.openstreetmap.org/search");
-    url.searchParams.set("q", query);
-    url.searchParams.set("format", "json");
-    url.searchParams.set("limit", "1");
-    const res = await fetch(url, { headers: { "User-Agent": "ree-admin-geocoder/1.0" } });
-    if (!res.ok) return null;
-    const hits = await res.json();
-    const hit = hits[0];
-    if (!hit) return null;
-    const lat = Number(hit.lat);
-    const lng = Number(hit.lon);
-    return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
-  } catch {
-    return null;
-  }
-}
-
-// A big chunk of this backlog comes from bulk-imported CVR registry data,
-// which turned out to have two real formatting quirks that silently defeat
-// a plain address lookup: " - " used as the field separator instead of a
-// comma (so a street/postal/city block reads as one run-on phrase), and a
-// "C/O <name>," addressee prefix — sometimes duplicated — that isn't a
-// geocodable place at all. Neither is something Discover's own auto-geocode
-// pass (a single plain query) can work around.
-function stripCareOf(address) {
-  return address.replace(/^(?:c\/o\s+[^,-]+[,-]\s*)+/gi, "").trim();
-}
-
-// Tries increasingly coarse queries so a bad street-level address still
-// lands the pin somewhere real (its postal code/city) instead of nowhere —
-// approximate beats missing entirely for a map pin.
-function buildQueryVariants(store) {
-  const rawAddress = (store.address || "").trim();
-  const cleanedAddress = rawAddress.replace(/\s+-\s+/g, ", ");
-  const noCareOf = stripCareOf(cleanedAddress);
-  const zip = (store.zipcode || "").trim();
-  const city = (store.city || "").trim();
-  const country = store.country || "DK";
-
-  const withLocation = (addr) => {
-    const parts = [addr];
-    if (zip && !addr.includes(zip)) parts.push(zip);
-    if (city && !addr.toLowerCase().includes(city.toLowerCase())) parts.push(city);
-    parts.push(country);
-    return parts.filter(Boolean).join(", ");
-  };
-
-  const variants = [];
-  if (cleanedAddress) variants.push(withLocation(cleanedAddress));
-  if (noCareOf && noCareOf !== cleanedAddress) variants.push(withLocation(noCareOf));
-  if (zip && city) variants.push([zip, city, country].join(", "));
-  if (zip) variants.push([zip, country].join(", "));
-
-  return [...new Set(variants)];
-}
-
-async function geocodeStore(store) {
-  const variants = buildQueryVariants(store);
-  for (let i = 0; i < variants.length; i++) {
-    const hit = await geocodeAddress(variants[i]);
-    if (hit) return hit;
-    if (i < variants.length - 1) await sleep(NOMINATIM_DELAY_MS);
-  }
-  return null;
-}
 
 // Same "pending" definition as Discover's own auto-geocode pass — missing
 // coordinates, but has enough of an address to look up.

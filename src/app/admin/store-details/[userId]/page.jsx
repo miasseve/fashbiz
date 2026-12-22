@@ -43,6 +43,13 @@ const StoreDetailPage = () => {
   const [locationForm, setLocationForm] = useState({});
   const [savingLocation, setSavingLocation] = useState(false);
   const [locationError, setLocationError] = useState(null);
+
+  // Working the map position out from the address, rather than typing
+  // coordinates by hand. Nothing is saved until Update is pressed - the
+  // lookup falls back to a postcode when it cannot find the street, and only
+  // a person looking at the result can tell whether that is an improvement.
+  const [findingPosition, setFindingPosition] = useState(false);
+  const [positionFound, setPositionFound] = useState(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [impersonating, setImpersonating] = useState(false);
 
@@ -131,6 +138,41 @@ const StoreDetailPage = () => {
 
   const handleLocationFieldChange = (key, value) => {
     setLocationForm((prev) => ({ ...prev, [key]: value }));
+    // The address has changed, so a position found from the old one no longer
+    // describes anything.
+    if (key === "address" || key === "city" || key === "zipcode" || key === "country") {
+      setPositionFound(null);
+    }
+  };
+
+  /**
+   * Fills Latitude and Longitude from the address in the form. Does not save:
+   * the admin sees what it matched and presses Update.
+   *
+   * This is the only way to correct a position that is already set. Every
+   * automatic pass, here and in Discover, fills in coordinates only when they
+   * are MISSING, and changing an address does not clear them - which is how
+   * three "Decades" shops came to share one pin and keep it.
+   */
+  const handleFindPosition = async () => {
+    setFindingPosition(true);
+    setLocationError(null);
+    setPositionFound(null);
+    try {
+      const res = await fetch(`/api/admin/stores/${userId}/geocode`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not find this address");
+      setLocationForm((prev) => ({
+        ...prev,
+        latitude: data.latitude,
+        longitude: data.longitude,
+      }));
+      setPositionFound(data);
+    } catch (error) {
+      setLocationError(error.message);
+    } finally {
+      setFindingPosition(false);
+    }
   };
 
   // Same /api/upload Cloudinary flow the store's own dashboard Branding tab
@@ -432,6 +474,40 @@ const StoreDetailPage = () => {
                   </div>
                 </div>
 
+                {/* Works the position out from the address above, so nobody
+                    has to find coordinates themselves. Nothing is written
+                    until Update. */}
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    onClick={handleFindPosition}
+                    disabled={findingPosition || savingLocation}
+                    className="text-[12px] font-semibold px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    {findingPosition ? "Looking up…" : "Find position from address"}
+                  </button>
+                  {positionFound && (
+                    <div className="mt-2 text-[12px] rounded-lg border border-gray-200 bg-gray-50 p-2">
+                      <p className="text-gray-800">
+                        Found <strong>{positionFound.latitude}, {positionFound.longitude}</strong>
+                      </p>
+                      {positionFound.matched && (
+                        <p className="text-gray-600 mt-0.5">Matched: {positionFound.matched}</p>
+                      )}
+                      {positionFound.precision === "area" ? (
+                        <p className="text-amber-700 mt-1">
+                          This is the middle of the postal area, not the street — the exact address
+                          could not be found. Check it looks right before saving.
+                        </p>
+                      ) : (
+                        <p className="text-gray-600 mt-1">
+                          Press Update to save it.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
                 <label className="flex items-center gap-2 mt-3 text-[12px] font-semibold text-gray-600">
                   <input
                     type="checkbox"
@@ -441,6 +517,10 @@ const StoreDetailPage = () => {
                   />
                   Verified
                 </label>
+                <p className="text-[11px] text-gray-500 -mt-1 ml-6">
+                  Unticking this hides the shop and its products from the app, the map and the
+                  website. Nothing is deleted — tick it back and everything returns.
+                </p>
                 {locationError && (
                   <p className="text-red-500 text-[12px] mt-2">{locationError}</p>
                 )}
