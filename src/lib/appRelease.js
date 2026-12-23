@@ -1,5 +1,9 @@
 import dbConnect from "@/lib/db";
 import SiteSetting from "@/models/SiteSetting";
+import {
+  readReleasedVersion,
+  appStoreConnectConfigured,
+} from "@/lib/appStoreConnect";
 
 /**
  * What version of the iOS app is current, so the app itself can tell a
@@ -35,6 +39,17 @@ export const IOS_STORE_URL = `https://apps.apple.com/app/id${IOS_APP_STORE_ID}`;
 
 const LATEST_OVERRIDE_KEY = "ios.latestVersionOverride";
 const MINIMUM_KEY = "ios.minimumVersion";
+
+/**
+ * The highest released version ever confirmed, remembered so a later answer
+ * cannot go backwards.
+ *
+ * The public lookup flaps: it told a laptop 1.0.4 and this server 1.0.3 for
+ * thirteen hours after release. Without this, every flap back takes the
+ * prompt away again from everyone it had started reaching. It also stops a
+ * forgotten override quietly capping the version once Apple overtakes it.
+ */
+const HIGHEST_SEEN_KEY = "ios.highestReleasedVersion";
 
 /** Marketing versions only ("1.0.3"), which is what the App Store reports. */
 const VERSION_PATTERN = /^\d{1,4}(\.\d{1,4}){0,3}$/;
@@ -74,9 +89,37 @@ const LOOKUP_TIMEOUT_MS = 4000;
 let lookupCache = null; // { at, version }
 
 /**
- * The live App Store version, or null if Apple cannot be reached or does not
- * recognise the bundle id (which is also the honest answer before the first
- * release). Never throws.
+ * The live App Store version, or null if it cannot be established. Never
+ * throws.
+ *
+ * App Store Connect first, because it is the only authoritative answer. The
+ * public lookup is the fallback: it needs no credentials, but it is cached per
+ * region and lags - after 1.0.4 went live it answered "1.0.3" to this server
+ * for over thirteen hours while answering "1.0.4" elsewhere.
+ *
+ * The result carries which source gave it, so admin can show whether the
+ * authoritative path is actually working rather than quietly limping along on
+ * the fallback.
+ *
+ * @returns {Promise<{version: string|null, source: "appStoreConnect"|"lookup"|"none"}>}
+ */
+export async function readReleasedAppVersion({ force = false } = {}) {
+  if (appStoreConnectConfigured()) {
+    const live = await readReleasedVersion(IOS_APP_STORE_ID);
+    if (live && isValidVersion(live.version)) {
+      return { version: live.version, source: "appStoreConnect" };
+    }
+    // Falls through on purpose. A missing key or a bad one must not take the
+    // prompt away entirely when the lookup can still answer.
+  }
+  const version = await readAppStoreVersion({ force });
+  return { version, source: version ? "lookup" : "none" };
+}
+
+/**
+ * The public lookup only. Kept separate so the authoritative path above can
+ * fall back to it, and so admin can show the two answers side by side when
+ * they disagree - which is how this whole problem was spotted.
  */
 export async function readAppStoreVersion({ force = false } = {}) {
   if (!force && lookupCache && Date.now() - lookupCache.at < LOOKUP_CACHE_MS) {
@@ -136,6 +179,35 @@ async function readSettings() {
   }
 }
 
+/** The highest released version ever confirmed. "" when none has been. */
+async function readHighestSeen() {
+  try {
+    await dbConnect();
+    const row = await SiteSetting.findOne({ key: HIGHEST_SEEN_KEY }).select("value").lean();
+    const value = (row?.value || "").trim();
+    return isValidVersion(value) ? value : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Raises the watermark, never lowers it. Best effort; a failure changes nothing. */
+async function rememberHighestSeen(version) {
+  if (!isValidVersion(version)) return;
+  try {
+    await dbConnect();
+    const current = await readHighestSeen();
+    if (current && compareVersions(version, current) <= 0) return;
+    await SiteSetting.findOneAndUpdate(
+      { key: HIGHEST_SEEN_KEY },
+      { $set: { value: version } },
+      { upsert: true },
+    );
+  } catch (error) {
+    console.error("[app-release] Could not record the highest version:", error.message);
+  }
+}
+
 /**
  * What the app is told. `latest` may be null, which means "nothing to say" -
  * the app then shows nothing at all rather than guessing.
@@ -144,17 +216,45 @@ async function readSettings() {
  *   source: "override"|"appStore"|"unknown", appStoreVersion: string|null}>}
  */
 export async function getAppRelease() {
-  const [appStoreVersion, settings] = await Promise.all([
-    readAppStoreVersion(),
+  const [released, settings, highestSeen] = await Promise.all([
+    readReleasedAppVersion(),
     readSettings(),
+    readHighestSeen(),
   ]);
-  const latest = settings.latestOverride || appStoreVersion || null;
+
+  const appStoreVersion = released.version;
+  // Record before deciding, so the watermark reflects what Apple just said
+  // rather than what we are about to report.
+  if (appStoreVersion) await rememberHighestSeen(appStoreVersion);
+
+  // The watermark is a floor, never a ceiling. It only speaks when today's
+  // answer is missing or has gone backwards - a lagging lookup, a flap, or an
+  // override left behind after Apple overtook it.
+  const best = [settings.latestOverride, appStoreVersion, highestSeen]
+    .filter(isValidVersion)
+    .sort(compareVersions)
+    .pop();
+
+  const latest = best || null;
+
+  let source = "unknown";
+  if (!latest) source = "unknown";
+  else if (latest === settings.latestOverride) source = "override";
+  else if (latest === appStoreVersion) {
+    source = released.source === "appStoreConnect" ? "appStoreConnect" : "appStore";
+  } else source = "remembered";
+
   return {
     latest,
     minimum: settings.minimum,
     storeUrl: IOS_STORE_URL,
-    source: settings.latestOverride ? "override" : appStoreVersion ? "appStore" : "unknown",
+    source,
     appStoreVersion,
+    // So admin can say whether the authoritative path is actually working,
+    // rather than quietly limping along on the public lookup.
+    readFrom: released.source,
+    highestSeen,
+    appStoreConnectConfigured: appStoreConnectConfigured(),
   };
 }
 

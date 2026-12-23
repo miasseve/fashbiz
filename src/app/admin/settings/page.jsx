@@ -597,8 +597,28 @@ const SettingsPage = () => {
             <>
               <p className="mb-1">
                 <span className="text-gray-600">On the App Store:</span>{" "}
-                <strong>{release.appStoreVersion || "Apple did not answer"}</strong>
+                <strong>{release.appStoreVersion || "Apple did not answer"}</strong>{" "}
+                <span className="text-gray-600">
+                  {release.readFrom === "appStoreConnect"
+                    ? "(asked Apple directly)"
+                    : release.readFrom === "lookup"
+                      ? "(from the public listing, which can lag a release)"
+                      : ""}
+                </span>
               </p>
+              {!release.appStoreConnectConfigured && (
+                <p className="text-amber-700 mb-1">
+                  Reading the version from the public App Store listing, which is cached and
+                  can be hours behind a release. Connecting Ree to App Store Connect would
+                  make this exact — ask your developer.
+                </p>
+              )}
+              {release.highestSeen && release.source === "remembered" && (
+                <p className="text-amber-700 mb-1">
+                  Apple is currently reporting an older version than it has before, so the
+                  highest one seen ({release.highestSeen}) is being used instead.
+                </p>
+              )}
               <p className="mb-1">
                 <span className="text-gray-600">Shoppers are offered:</span>{" "}
                 <strong>{release.latest || "nothing — the app stays quiet"}</strong>
