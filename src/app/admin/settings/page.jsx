@@ -63,7 +63,11 @@ const SettingsPage = () => {
       const res = await fetch("/api/admin/app-release", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ latestOverride: overrideInput, minimum: minimumInput }),
+        // Only the version. `minimum` is deliberately NOT sent: its box is
+        // commented out of the form, so sending the empty state would wipe a
+        // force-update someone had set. The API leaves out what it is not
+        // given.
+        body: JSON.stringify({ latestOverride: overrideInput }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not save");
@@ -592,97 +596,45 @@ const SettingsPage = () => {
         id="app-version"
         className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 scroll-mt-[90px]"
       >
-        <h3 className="text-2xl font-bold text-gray-900 mb-1">iPhone App Version</h3>
-        <p className="text-md text-gray-600 mb-3 bg-gray-50 border border-gray-200 rounded-lg p-3">
-          <strong className="text-gray-900">
-            After Apple approves a new version, type it in below and press Save.
-          </strong>{" "}
-          Anyone on an older version is then offered the update the next time they open the app.
-          Ree also asks Apple on its own, but Apple&apos;s public listing is cached and has been
-          hours behind a release — saving it here takes effect at once.
+        <h3 className="text-2xl font-bold text-gray-900 mb-1">Update iPhone Version</h3>
+        <p className="text-md text-gray-600 mb-4">
+          When Apple approves a new version of the iPhone app, type its number here and press
+          Save. Anyone still on an older version is offered the update the next time they open
+          the app.
         </p>
 
-        <div className="border border-gray-200 rounded-lg p-4 text-md mb-4">
-          {release ? (
-            <>
-              <p className="mb-1">
-                <span className="text-gray-600">On the App Store:</span>{" "}
-                <strong>{release.appStoreVersion || "Apple did not answer"}</strong>{" "}
-                <span className="text-gray-600">
-                  {release.readFrom === "appStoreConnect"
-                    ? "(asked Apple directly)"
-                    : release.readFrom === "lookup"
-                      ? "(from the public listing, which can lag a release)"
-                      : ""}
-                </span>
-              </p>
-              {!release.appStoreConnectConfigured && (
-                <p className="text-amber-700 mb-1">
-                  Reading the version from the public App Store listing, which is cached and
-                  can be hours behind a release. Connecting Ree to App Store Connect would
-                  make this exact — ask your developer.
-                </p>
-              )}
-              {release.highestSeen && release.source === "remembered" && (
-                <p className="text-amber-700 mb-1">
-                  Apple is currently reporting an older version than it has before, so the
-                  highest one seen ({release.highestSeen}) is being used instead.
-                </p>
-              )}
-              <p className="mb-1">
-                <span className="text-gray-600">Shoppers are offered:</span>{" "}
-                <strong>{release.latest || "nothing — the app stays quiet"}</strong>
-                {release.source === "override" && (
-                  <span className="text-gray-600"> (the version saved below)</span>
-                )}
-              </p>
-              <p>
-                <span className="text-gray-600">Oldest version still allowed:</span>{" "}
-                <strong>{release.minimum || "no limit — nobody is blocked"}</strong>
-              </p>
-            </>
-          ) : (
-            <p className="text-gray-600">Reading…</p>
-          )}
-        </div>
+        {/* One box, one job. This panel used to open with a paragraph of
+            explanation and a status block reporting what Apple said, what was
+            saved, which of the two won, and whether anyone was blocked - all
+            true, none of it anything to act on, and together they buried the
+            only control that mattered. Those readings still come back in the
+            API response (appStoreVersion, readFrom, highestSeen, source) for
+            when something actually needs looking at.
 
-        <div className="grid gap-4 sm:grid-cols-2 mb-4">
-          <div>
-            <label htmlFor="app-override" className="block text-md font-semibold mb-1">
-              Current version on the App Store
-            </label>
-            <input
-              id="app-override"
-              type="text"
-              inputMode="decimal"
-              value={overrideInput}
-              onChange={(e) => setOverrideInput(e.target.value)}
-              placeholder="e.g. 1.0.4"
-              className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-md"
-            />
-            <p className="text-sm text-gray-600 mt-1">
-              The version Apple has approved and released. Shoppers on anything older are
-              offered the update. You do not have to clear it — if Apple later reports a newer
-              one, the newer one wins.
-            </p>
-          </div>
-          <div>
-            <label htmlFor="app-minimum" className="block text-md font-semibold mb-1">
-              Block anything older than
-            </label>
-            <input
-              id="app-minimum"
-              type="text"
-              value={minimumInput}
-              onChange={(e) => setMinimumInput(e.target.value)}
-              placeholder="leave empty — block nobody"
-              className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-md"
-            />
-            <p className="text-sm text-gray-600 mt-1">
-              Shoppers on an older version cannot use the app until they update. Only for a build
-              that is genuinely broken — leave this empty otherwise.
-            </p>
-          </div>
+            The force-update box lived here too. Commented out rather than
+            deleted: the field, its validation and its API all still work, so
+            it is a paste away if a broken build ever has to be pulled.
+
+        <div>
+          <label htmlFor="app-minimum">Block anything older than</label>
+          <input id="app-minimum" value={minimumInput}
+                 onChange={(e) => setMinimumInput(e.target.value)} />
+        </div>
+        */}
+
+        <div className="max-w-sm mb-4">
+          <label htmlFor="app-override" className="block text-md font-semibold mb-1">
+            Current version on the App Store
+          </label>
+          <input
+            id="app-override"
+            type="text"
+            inputMode="decimal"
+            value={overrideInput}
+            onChange={(e) => setOverrideInput(e.target.value)}
+            placeholder="e.g. 1.0.4"
+            className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-md"
+          />
         </div>
 
         <div className="flex gap-2">
