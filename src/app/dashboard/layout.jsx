@@ -169,7 +169,13 @@ ${
           </div>
         </Card>
 
-        <div className="max-w-[100%] mx-auto lg:p-5 p-1 pt-[20px]  px-[15px] bg-fash-gradient min-h-screen h-auto">
+        {/* Was `lg:p-5 p-1 pt-[20px] px-[15px]`, which left the bottom on
+            p-1. Tailwind applies the shorthand first, then the axis, then the
+            side: p-1 set 4px all round, px-[15px] took the sides, pt-[20px]
+            took the top - and nothing took the bottom, so every dashboard page
+            sat 20px below the header and 4px above the fold. Spelled out per
+            axis now, so the two ends match and stay matched. */}
+        <div className="max-w-[100%] mx-auto px-[15px] py-[20px] lg:p-5 bg-fash-gradient min-h-screen h-auto">
           {children}
         </div>
       </div>

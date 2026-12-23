@@ -255,7 +255,10 @@ const TryLayout = ({ children }) => {
             </Dropdown>
           </div>
         </Card>
-        <div className="max-w-[100%] mx-auto lg:p-5 p-1 pt-[20px] px-[15px] bg-fash-gradient min-h-screen h-auto">
+        {/* Same fix as the dashboard layout: the old shorthand left the
+            bottom on p-1 (4px) against a 20px top, so the gap under the card
+            never matched the one above it. See the comment there. */}
+        <div className="max-w-[100%] mx-auto px-[15px] py-[20px] lg:p-5 bg-fash-gradient min-h-screen h-auto">
           {children}
         </div>
       </div>
