@@ -32,6 +32,9 @@ const TryMainContent = () => {
 
   const steps = ["Upload Photos", "Product Details"];
 
+  /** The photo screen is step 1 here, unlike the dashboard where it is 2. */
+  const PHOTO_STEP = 1;
+
   return (
     <div className="mx-auto lg:my-[10px] bg-white rounded-xl transition-all">
       {/* Demo Mode Banner */}
@@ -62,12 +65,18 @@ const TryMainContent = () => {
         </div>
       </div>
 
-      <ProgressBar currentStep={currentStep} steps={steps} />
+      {/* Same as the dashboard wizard: hidden on the photo step so the upload
+          frame gets the whole screen, shown on Product Details. */}
+      {currentStep !== PHOTO_STEP && (
+        <ProgressBar currentStep={currentStep} steps={steps} />
+      )}
 
       {currentStep === 1 && (
         <FirstStep
           handleSaveUrl={handleSaveUrl}
           handleBackStep={handleBackStep}
+          steps={steps}
+          currentStep={currentStep}
         />
       )}
       {currentStep === 2 && (

@@ -28,7 +28,23 @@ const toImageArray = (stored) =>
     ? stored.filter(Boolean)
     : Object.values(stored || {}).filter(Boolean);
 
-const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
+/**
+ * @param {object} props
+ * @param {string[]} [props.steps]        the wizard's steps, for the dots by
+ *   the Back/Next row. The bar of numbered circles used to sit above this
+ *   screen and Mia asked for it to go (Dec 2026); the dots keep "there is
+ *   more after this" without taking a third of the page to say it. Both
+ *   wizards pass their own list, so the dot count follows the flow - three in
+ *   the dashboard, two in the try-it flow.
+ * @param {number} [props.currentStep]    1-based, which dot is filled.
+ */
+const FirstStep = ({
+  handleSaveUrl,
+  handleBackStep,
+  prefetchStoreId,
+  steps = [],
+  currentStep = 0,
+}) => {
   const dispatch = useDispatch();
   const topRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -97,6 +113,9 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
 
   const remainingSlots = MAX_IMAGES - images.length - uploadingCount;
   const atLimit = remainingSlots <= 0;
+
+  /** Nothing on screen yet, so the upload frame gets the whole page. */
+  const noPhotosYet = images.length === 0 && pending.length === 0;
 
   // Resolve a friendly message for an upload failure the same way
   // everywhere it's reported, instead of repeating this per call site.
@@ -544,18 +563,57 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
           className="hidden"
         />
 
+        {/* Mia, Dec 2026: the page is the photo box now. The heading and the
+            "up to 4 photos" line went with the step bar above, so the box can
+            have the whole screen. Commented out rather than deleted - she has
+            asked for things back before, and these are two lines to restore.
+
         <p className="lg:text-[1.4rem] text-[2rem]">Add product image</p>
         <p className="text-[1.2rem] text-gray-500 mt-0">
-          ( Add up to {MAX_IMAGES} photos — they can be selected all at once )
+          ( Add up to MAX_IMAGES photos - they can be selected all at once )
         </p>
-        {/* The label is where the AI reads brand, size and fabric — a clear
-            photo of it makes the biggest difference to the result. */}
-        <p className="text-[1.2rem] text-gray-700 mt-2 inline-block rounded-md bg-amber-50 border border-amber-200 px-3 py-1">
+        */}
+
+        {/* The one piece of chrome she kept, and the right one: the label is
+            where the AI reads brand, size and fabric, so a clear photo of it
+            makes the biggest difference to what comes back. Full width and
+            centred now that it leads the page instead of trailing a heading. */}
+        <p className="text-[1.2rem] text-gray-700 block rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-center">
           Tip: add a clear photo of the label or tag — it gives the best brand, size and fabric.
         </p>
 
+        {/* Nothing added yet: one big frame instead of a small tile in an
+            otherwise empty grid. This is the screen Mia approved - the box is
+            the page. As soon as a photo lands the grid below takes over, so
+            four photos still lay out four to a row as they always did. */}
+        {noPhotosYet && (
+          <div className="mt-4 border-2 border-dashed border-gray-300 rounded-lg bg-[#f1f3f1] flex flex-col items-center justify-center gap-4 p-6 min-h-[46vh]">
+            <Button
+              isIconOnly
+              type="button"
+              isDisabled={busy}
+              onPress={openFilePicker}
+              aria-label="Add photos"
+              className="dark-btn w-20 h-20 min-w-0 rounded-full text-[3rem] leading-none"
+            >
+              +
+            </Button>
+            <Button
+              type="button"
+              isDisabled={busy}
+              onPress={handleCameraClick}
+              aria-label="Take a photo with the camera"
+              className="dark-btn text-[1.6rem]"
+            >
+              <IoIosCamera />
+            </Button>
+          </div>
+        )}
+
         {/* Ordered list of photos, with the "+" frame at the end */}
-        <div className="grid lg:grid-cols-3 grid-cols-2 gap-4 mt-6">
+        <div
+          className={`grid lg:grid-cols-3 grid-cols-2 gap-4 mt-6 ${noPhotosYet ? "hidden" : ""}`}
+        >
           {images.map((image, index) => (
             <div
               key={image.publicId || index}
@@ -691,6 +749,22 @@ const FirstStep = ({ handleSaveUrl, handleBackStep, prefetchStoreId }) => {
               Back
             </Button>
           </div>
+
+          {/* What is left of the step bar. One dot per step, the current one
+              filled, in the same pink the bar used. */}
+          {steps.length > 1 && (
+            <div className="flex items-center gap-2 mt-5" aria-hidden="true">
+              {steps.map((label, index) => (
+                <span
+                  key={label}
+                  className={`h-2 w-2 rounded-full transition-colors ${
+                    index + 1 === currentStep ? "bg-[#f8b1b1]" : "bg-gray-300"
+                  }`}
+                />
+              ))}
+            </div>
+          )}
+
           <div className="flex mt-5 items-center">
             <div className="text-start pl-[1rem]">
               <Button

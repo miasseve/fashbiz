@@ -60,6 +60,9 @@ const MainContent = ({
   };
 
   const steps = ["Select Client", "Product Details", "Finish"];
+
+  /** Which of those is the photo screen (FirstStep) - see the ProgressBar below. */
+  const PHOTO_STEP = 2;
   return (
     <div className="mx-auto lg:my-[10px] bg-white rounded-xl dark:bg-gray-900 transition-all ">
       {showUpsell && (
@@ -111,7 +114,13 @@ const MainContent = ({
           </div>
         </div>
       )}
-      <ProgressBar currentStep={currentStep} steps={steps} />
+      {/* Hidden on the photo step (Mia, Dec 2026) so the upload frame gets the
+          whole screen; FirstStep shows dots by its Back/Next row instead. The
+          bar still appears on Select Client and Finish, where there is room
+          for it and it is the only thing saying how far along you are. */}
+      {currentStep !== PHOTO_STEP && (
+        <ProgressBar currentStep={currentStep} steps={steps} />
+      )}
       {addonPurchase && (
         <div className="bg-blue-50 dark:bg-blue-900/20 border-b border-blue-200 dark:border-red-800 px-4 py-3">
           <div className="flex items-center justify-between max-w-7xl mx-auto">
@@ -255,6 +264,8 @@ const MainContent = ({
               handleSaveUrl={handleSaveUrl}
               handleBackStep={handleBackStep}
               prefetchStoreId={user?.id}
+              steps={steps}
+              currentStep={currentStep}
             />
           )}
           {currentStep === 3 && (
