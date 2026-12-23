@@ -87,7 +87,16 @@ export async function readAppStoreVersion({ force = false } = {}) {
   try {
     const res = await fetch(
       `https://itunes.apple.com/lookup?bundleId=${encodeURIComponent(IOS_BUNDLE_ID)}`,
-      { headers: { accept: "application/json" }, signal: controller.signal },
+      {
+        headers: { accept: "application/json" },
+        signal: controller.signal,
+        // Next caches fetches in its Data Cache unless told not to, and it
+        // froze Apple's answer: 1.0.4 went live on the App Store and this kept
+        // reporting 1.0.3 for hours, so nobody was offered the update - the
+        // feature silently failing in the one situation it exists for. The
+        // half-hour cache above is deliberate and is the only one wanted here.
+        cache: "no-store",
+      },
     );
     if (!res.ok) throw new Error(`lookup returned ${res.status}`);
     const body = await res.json();
