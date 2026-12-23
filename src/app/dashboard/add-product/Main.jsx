@@ -114,13 +114,19 @@ const MainContent = ({
           </div>
         </div>
       )}
-      {/* Hidden on the photo step (Mia, Dec 2026) so the upload frame gets the
-          whole screen; FirstStep shows dots by its Back/Next row instead. The
-          bar still appears on Select Client and Finish, where there is room
-          for it and it is the only thing saying how far along you are. */}
+      {/* The bar of numbered circles is gone from the whole wizard (Mia, Dec
+          2026), not just the photo step: leaving it on Select Client and
+          Finish meant it vanished and reappeared as you moved through, which
+          reads worse than either keeping it or dropping it. The photo step
+          carries dots by its Back/Next row instead.
+
+          Commented out rather than deleted - one line to restore, and `steps`
+          below is still the list it would use.
+
       {currentStep !== PHOTO_STEP && (
         <ProgressBar currentStep={currentStep} steps={steps} />
       )}
+      */}
       {addonPurchase && (
         <div className="bg-blue-50 dark:bg-blue-900/20 border-b border-blue-200 dark:border-red-800 px-4 py-3">
           <div className="flex items-center justify-between max-w-7xl mx-auto">

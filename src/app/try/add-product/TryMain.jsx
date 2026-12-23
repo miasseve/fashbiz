@@ -65,11 +65,14 @@ const TryMainContent = () => {
         </div>
       </div>
 
-      {/* Same as the dashboard wizard: hidden on the photo step so the upload
-          frame gets the whole screen, shown on Product Details. */}
+      {/* Same as the dashboard wizard: the bar is gone from every step, not
+          just the photo one, so it does not appear and disappear as you move
+          through. The photo step carries dots by its Back/Next row.
+
       {currentStep !== PHOTO_STEP && (
         <ProgressBar currentStep={currentStep} steps={steps} />
       )}
+      */}
 
       {currentStep === 1 && (
         <FirstStep
