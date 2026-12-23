@@ -250,6 +250,10 @@ export async function getAppRelease() {
     storeUrl: IOS_STORE_URL,
     source,
     appStoreVersion,
+    // What is actually written in the admin box, as opposed to what won. The
+    // form needs to show the saved value, not the computed one, or typing
+    // 1.0.4 while Apple still says 1.0.3 would appear not to have stuck.
+    savedVersion: settings.latestOverride,
     // So admin can say whether the authoritative path is actually working,
     // rather than quietly limping along on the public lookup.
     readFrom: released.source,

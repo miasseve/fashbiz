@@ -41,7 +41,14 @@ const SettingsPage = () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not read the app version");
       setRelease(data);
-      setOverrideInput(data.source === "override" ? data.latest || "" : "");
+      // The box shows what is saved. On an explicit "Check Apple now" it is
+      // filled with whatever Apple just said instead, so the answer can be
+      // confirmed with Save rather than retyped by hand.
+      if (fresh && data.appStoreVersion) {
+        setOverrideInput(data.appStoreVersion);
+      } else {
+        setOverrideInput(data.savedVersion || "");
+      }
       setMinimumInput(data.minimum || "");
     } catch (error) {
       toast.error(error.message);
@@ -61,9 +68,9 @@ const SettingsPage = () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not save");
       setRelease(data);
-      setOverrideInput(data.source === "override" ? data.latest || "" : "");
+      setOverrideInput(data.savedVersion || "");
       setMinimumInput(data.minimum || "");
-      toast.success("Saved. The app picks this up within a few minutes.");
+      toast.success("Saved. Shoppers on an older version are offered it from now on.");
     } catch (error) {
       toast.error(error.message);
     } finally {
@@ -587,9 +594,12 @@ const SettingsPage = () => {
       >
         <h3 className="text-2xl font-bold text-gray-900 mb-1">iPhone App Version</h3>
         <p className="text-md text-gray-600 mb-3 bg-gray-50 border border-gray-200 rounded-lg p-3">
-          You do not need to do anything here. Ree asks Apple what version is on the App Store, so
-          the moment Apple approves a release the app starts offering the update on its own. Nobody
-          has to be told.
+          <strong className="text-gray-900">
+            After Apple approves a new version, type it in below and press Save.
+          </strong>{" "}
+          Anyone on an older version is then offered the update the next time they open the app.
+          Ree also asks Apple on its own, but Apple&apos;s public listing is cached and has been
+          hours behind a release — saving it here takes effect at once.
         </p>
 
         <div className="border border-gray-200 rounded-lg p-4 text-md mb-4">
@@ -623,7 +633,7 @@ const SettingsPage = () => {
                 <span className="text-gray-600">Shoppers are offered:</span>{" "}
                 <strong>{release.latest || "nothing — the app stays quiet"}</strong>
                 {release.source === "override" && (
-                  <span className="text-gray-600"> (set by hand below)</span>
+                  <span className="text-gray-600"> (the version saved below)</span>
                 )}
               </p>
               <p>
@@ -639,19 +649,21 @@ const SettingsPage = () => {
         <div className="grid gap-4 sm:grid-cols-2 mb-4">
           <div>
             <label htmlFor="app-override" className="block text-md font-semibold mb-1">
-              Offer this version instead
+              Current version on the App Store
             </label>
             <input
               id="app-override"
               type="text"
+              inputMode="decimal"
               value={overrideInput}
               onChange={(e) => setOverrideInput(e.target.value)}
-              placeholder="leave empty — use Apple"
+              placeholder="e.g. 1.0.4"
               className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-md"
             />
             <p className="text-sm text-gray-600 mt-1">
-              Only needed if Apple is slow to catch up after approving a release. Clear it
-              afterwards.
+              The version Apple has approved and released. Shoppers on anything older are
+              offered the update. You do not have to clear it — if Apple later reports a newer
+              one, the newer one wins.
             </p>
           </div>
           <div>
